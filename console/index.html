@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>ATHENA — Playtest Replay Console</title>
+<title>ATHENA — Playtest &amp; Performance Workbench</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg" />
 <script>
-  // Resolve the theme before first paint: ?theme= wins, then the saved choice, then dark.
+  // Resolve theme before first paint: ?theme= wins, then saved preference, then dark.
   (function () {
     var t = new URLSearchParams(location.search).get('theme');
     if (t !== 'light' && t !== 'dark') {
@@ -18,38 +18,60 @@
 <style>
   :root {
     color-scheme: dark;
-    --canvas: #0A0A0B;
-    --panel: #111113;
-    --raised: #161619;
-    --hover: #1E1E22;
-    --stage-bg: #050506;
+    --canvas: #09090B;
+    --panel: #0F0F12;
+    --raised: #151519;
+    --hover: #1C1C22;
+    --active: #202026;
+    --stage-bg: #070709;
+    --stage-dot: rgba(255,255,255,0.042);
+    --stage-tick: rgba(255,255,255,0.18);
+    --stage-ink: #8E8E96;
+    --stage-ink-hi: #EAEAEF;
     --line: rgba(255,255,255,0.08);
     --line-strong: rgba(255,255,255,0.14);
+    --spec: inset 0 1px 0 rgba(255,255,255,0.04);
     --text: #F2F2F4;
-    --text-2: #8E8E96;
-    --text-3: #5C5C64;
+    --text-2: #94949D;
+    --text-3: #63636B;
     --amber: #E5A032;
     --amber-hi: #F0B44A;
     --amber-tint: rgba(229,160,50,0.12);
+    --amber-line: rgba(229,160,50,0.40);
     --pass: #22C55E;
+    --pass-tint: rgba(34,197,94,0.11);
     --fail: #EF4444;
-    --fail-tint: rgba(239,68,68,0.07);
+    --fail-tint: rgba(239,68,68,0.09);
     --fail-line: rgba(239,68,68,0.38);
+    --key-bg: #1B1B20;
+    --key-edge: rgba(255,255,255,0.14);
     --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
     --mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+    --rail-w: 228px;
+    --insp-w: 308px;
   }
   [data-theme="light"] {
     color-scheme: light;
     --canvas: #F5F4F0;
     --panel: #FFFFFF;
     --raised: #EAE8E2;
-    --hover: #E2DFD7;
-    --stage-bg: #141416;
+    --hover: #E0DDD4;
+    --active: #D9D5CB;
+    --stage-bg: #131316;
+    --stage-dot: rgba(255,255,255,0.04);
+    --stage-tick: rgba(255,255,255,0.20);
+    --stage-ink: #9A9AA3;
+    --stage-ink-hi: #F2F2F4;
     --line: rgba(0,0,0,0.09);
     --line-strong: rgba(0,0,0,0.16);
+    --spec: inset 0 1px 0 rgba(255,255,255,0.65);
     --text: #141416;
-    --text-2: #5C5C64;
-    --text-3: #8E8E96;
+    --text-2: #585860;
+    --text-3: #7A7A84;
+    --key-bg: #FFFFFF;
+    --key-edge: rgba(0,0,0,0.16);
+    --pass-tint: rgba(34,197,94,0.13);
+    --fail-tint: rgba(239,68,68,0.08);
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -60,317 +82,803 @@
     -webkit-font-smoothing: antialiased;
   }
   button { font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer; }
-  button:disabled { cursor: default; opacity: 0.4; }
+  button:disabled { cursor: default; opacity: 0.35; }
   :focus-visible { outline: 1.5px solid var(--amber); outline-offset: -2px; }
   [hidden] { display: none !important; }
   .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
   .clip { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .label { font-size: 10px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+  .label { font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
   .dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
   .dot.pass { background: var(--pass); }
   .dot.fail { background: var(--fail); }
+  .dot.warn { background: var(--amber); }
 
-  ::-webkit-scrollbar { width: 8px; height: 4px; }
+  ::-webkit-scrollbar { width: 7px; height: 4px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: var(--line-strong); }
+  ::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 4px; }
 
   .app { display: grid; grid-template-rows: 44px minmax(0, 1fr); height: 100vh; }
 
-  /* Header */
+  /* ── Header (single 44px bar) ── */
   header {
-    display: flex; align-items: stretch; justify-content: space-between; gap: 16px;
-    padding-left: 12px; background: var(--raised); border-bottom: 1px solid var(--line); min-width: 0;
+    display: flex; align-items: stretch; justify-content: space-between; gap: 8px;
+    padding-left: 10px; background: var(--raised); border-bottom: 1px solid var(--line);
+    box-shadow: var(--spec); min-width: 0;
   }
-  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .brand img { width: 20px; height: 20px; flex: none; display: block; }
-  .brand h1 { font-size: 13px; font-weight: 650; letter-spacing: -0.01em; }
-  .brand .slash { color: var(--text-3); margin: 0 2px; }
-  .brand .title { font-size: 12.5px; color: var(--text-2); }
-  .strip { display: flex; flex: none; }
-  .strip > * {
-    display: flex; align-items: center; gap: 7px; padding: 0 12px;
+  .hdr-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+  .brand { display: flex; align-items: center; gap: 7px; flex: none; }
+  .brand img { width: 20px; height: 20px; display: block; }
+  .brand h1 { font-size: 12.5px; font-weight: 700; letter-spacing: 0.03em; }
+  .slash { color: var(--text-3); font-size: 12px; }
+  .hdr-title { font-size: 12px; color: var(--text-2); font-weight: 500; }
+
+  .rail-toggles { display: flex; align-items: center; gap: 2px; margin-left: 4px; flex: none; }
+  .chrome-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    height: 26px; min-width: 26px; padding: 0 7px; border-radius: 4px;
+    color: var(--text-2); font-size: 11px; white-space: nowrap;
+  }
+  .chrome-btn:hover { background: var(--hover); color: var(--text); }
+  .chrome-btn.on { color: var(--text); }
+  .chrome-btn svg { width: 13px; height: 13px; flex: none; }
+
+  .hdr-strip { display: flex; align-items: stretch; flex: none; }
+  .seg-cell {
+    display: flex; align-items: center; padding: 0 8px; border-left: 1px solid var(--line);
+  }
+  .seg {
+    display: inline-flex; align-items: center; background: var(--canvas);
+    border: 1px solid var(--line); border-radius: 4px; padding: 2px; gap: 1px;
+  }
+  .seg button {
+    height: 22px; padding: 0 9px; border-radius: 3px; font-size: 11px; font-weight: 500;
+    color: var(--text-2); white-space: nowrap; transition: background 0.1s, color 0.1s;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.active { background: var(--active); color: var(--amber-hi); font-weight: 600; }
+  [data-theme="light"] .seg button.active { background: var(--panel); color: #9A640D; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+
+  .hdr-cell {
+    display: flex; align-items: center; gap: 6px; padding: 0 11px;
+    border-left: 1px solid var(--line); font-size: 10.5px; color: var(--text-2); white-space: nowrap;
+  }
+  .hdr-cell.verdict { color: var(--text); font-weight: 600; letter-spacing: 0.03em; }
+  .hdr-action {
+    display: inline-flex; align-items: center; gap: 5px; padding: 0 10px;
     border-left: 1px solid var(--line); font-size: 11px; color: var(--text-2); white-space: nowrap;
   }
-  #hdrStatus { display: contents; }
-  #hdrStatus > span {
-    display: flex; align-items: center; gap: 7px; padding: 0 12px;
-    border-left: 1px solid var(--line); font-size: 11px; color: var(--text-2); white-space: nowrap;
-  }
-  #hdrStatus > .verdict { color: var(--text); font-weight: 600; }
-  .theme-btn:hover { background: var(--hover); color: var(--text); }
-  .theme-btn svg { width: 13px; height: 13px; }
+  .hdr-action:hover { background: var(--hover); color: var(--text); }
+  .hdr-action.ok { color: var(--pass); }
+  .hdr-action svg { width: 13px; height: 13px; flex: none; }
   .theme-btn .sun, [data-theme="light"] .theme-btn .moon { display: none; }
   [data-theme="light"] .theme-btn .sun { display: block; }
 
-  main { display: grid; grid-template-columns: 236px minmax(0, 1fr) 312px; min-height: 0; }
+  /* ── Main Grid ── */
+  main {
+    display: grid;
+    grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--insp-w);
+    min-height: 0;
+  }
+  .app.no-left main { grid-template-columns: 0 minmax(0, 1fr) var(--insp-w); }
+  .app.no-right main { grid-template-columns: var(--rail-w) minmax(0, 1fr) 0; }
+  .app.no-left.no-right main { grid-template-columns: 0 minmax(0, 1fr) 0; }
+  .app.no-left .rail, .app.no-right .inspector { overflow: hidden; border: 0; visibility: hidden; }
+
   .side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
   .side-head {
     display: flex; align-items: center; justify-content: space-between; flex: none;
-    height: 36px; padding: 0 12px; border-bottom: 1px solid var(--line);
+    height: 34px; padding: 0 12px; border-bottom: 1px solid var(--line);
   }
-  .side-head .mono { font-size: 11px; color: var(--text-2); }
+  .side-head .mono { font-size: 10.5px; color: var(--text-2); }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; }
 
-  /* Run list */
+  /* ── Left Rail ── */
   .rail { border-right: 1px solid var(--line); }
   .run {
-    display: block; position: relative; width: 100%; padding: 8px 12px 9px 14px;
-    border-bottom: 1px solid var(--line);
+    display: block; position: relative; width: 100%; padding: 9px 11px 9px 13px;
+    border-bottom: 1px solid var(--line); transition: background 0.08s;
   }
   .run:hover { background: var(--raised); }
   .run.active { background: var(--hover); }
-  .run.active::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--amber); }
-  .run-top { display: flex; align-items: center; gap: 8px; }
-  .run-name { font-size: 12px; font-weight: 500; color: var(--text-2); }
-  .run:hover .run-name, .run.active .run-name { color: var(--text); }
-  .run-meta { margin: 2px 0 0 14px; font-size: 10.5px; color: var(--text-2); }
-  .keys {
-    display: flex; justify-content: space-between; flex: none; padding: 9px 12px;
-    border-top: 1px solid var(--line); font-size: 10.5px; color: var(--text-3); white-space: nowrap;
+  .run.active::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--amber);
   }
-  .keys kbd { font: 10.5px var(--mono); color: var(--text-2); }
-
-  /* Center */
-  .center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .telemetry {
-    display: grid; grid-template-columns: 1fr 1fr 1.35fr 1.2fr 0.9fr 0.9fr; flex: none; height: 36px;
-    border-bottom: 1px solid var(--line);
-  }
-  .telemetry > div {
+  .run-top { display: flex; align-items: center; gap: 7px; }
+  .run-name { font-size: 11.5px; font-weight: 500; color: var(--text-2); }
+  .run:hover .run-name, .run.active .run-name { color: var(--text); font-weight: 600; }
+  .run-meta {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    min-width: 0; padding: 0 10px; white-space: nowrap;
+    margin: 3px 0 5px 13px; font-size: 10px; color: var(--text-3);
   }
-  .telemetry > div + div { border-left: 1px solid var(--line); }
-  .telemetry .label { font-size: 9px; letter-spacing: 0.04em; }
-  .telemetry .mono { font-size: 12px; font-weight: 600; }
-  .telemetry .bad { color: var(--fail); }
+  .run-meta .fps-num { color: var(--text-2); font-weight: 600; }
+  .run-bar-track {
+    margin-left: 13px; height: 2px; border-radius: 2px; background: var(--line-strong); overflow: hidden;
+  }
+  .run-bar-fill { height: 100%; border-radius: 2px; }
 
-  .step-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: none;
-    height: 32px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line);
-    font-size: 11.5px;
+  /* Benchmark card filling left rail bottom */
+  .bench {
+    flex: none; padding: 10px 12px 11px; border-top: 1px solid var(--line); background: var(--canvas);
   }
-  .step-bar .idx { font-size: 10.5px; color: var(--text-2); }
-  .step-bar .sep { color: var(--text-3); margin: 0 4px; }
-  .step-bar .right { flex: none; font-size: 10.5px; color: var(--text-2); }
-  .viewport { position: relative; flex: 1; min-height: 0; background: var(--stage-bg); overflow: hidden; }
-  .viewport img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .bench-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .bench-head span:last-child { font-size: 9.5px; color: var(--text-3); }
+  .bench-list { display: flex; flex-direction: column; gap: 7px; }
+  .bench-row { display: block; width: 100%; padding: 4px 5px; margin: 0 -5px; border-radius: 3px; width: calc(100% + 10px); }
+  .bench-row:hover { background: var(--raised); }
+  .bench-row.active { background: var(--hover); }
+  .bench-row-top {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 6px;
+    margin-bottom: 3px; font-size: 10px;
+  }
+  .bench-tag { color: var(--text-2); font-weight: 600; letter-spacing: 0.03em; }
+  .bench-row.active .bench-tag { color: var(--amber-hi); }
+  [data-theme="light"] .bench-row.active .bench-tag { color: #9A640D; }
+  .bench-val { color: var(--text); font-size: 10px; font-weight: 600; }
+  .bench-val span { color: var(--text-3); font-weight: 400; margin-left: 4px; }
+  .bench-track { position: relative; height: 4px; background: var(--line); border-radius: 2px; overflow: visible; }
+  .bench-fill { height: 100%; border-radius: 2px; }
+  .bench-tick {
+    position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--text-3); opacity: 0.55;
+  }
+
+  .keys {
+    display: flex; align-items: center; justify-content: space-between; flex: none;
+    height: 28px; padding: 0 10px; border-top: 1px solid var(--line);
+    font-size: 9.5px; color: var(--text-3); background: var(--raised); white-space: nowrap;
+  }
+  .keys kbd { font: 9.5px var(--mono); color: var(--text-2); }
+  .keys-btn {
+    display: inline-flex; align-items: center; gap: 3px; color: var(--text-2);
+    padding: 2px 4px; border-radius: 3px;
+  }
+  .keys-btn:hover { background: var(--hover); color: var(--text); }
+
+  /* ── Center Column ── */
+  .center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+  .stage-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none;
+    height: 34px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line);
+    min-width: 0;
+  }
+  .stage-bar-left { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; }
+  .stage-idx { font-size: 10.5px; color: var(--amber); font-weight: 600; flex: none; }
+  [data-theme="light"] .stage-idx { color: #9A640D; }
+  .stage-name { font-size: 11.5px; font-weight: 600; color: var(--text); flex: 0 1 auto; }
+  .stage-chips { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; flex: 0 2 auto; }
+  .stage-vitals {
+    display: flex; align-items: center; gap: 8px; flex: none; font-size: 10.5px; color: var(--text-2);
+    white-space: nowrap;
+  }
+  .stage-vitals b { color: var(--text); font-weight: 600; }
+  .stage-vitals .sep { color: var(--text-3); }
+  .delta-pill {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 1px 6px; border-radius: 3px; border: 1px solid var(--line-strong);
+    background: var(--raised); color: var(--text-2); font-size: 10px;
+  }
+  .delta-pill.hot { border-color: var(--amber-line); background: var(--amber-tint); color: var(--amber-hi); }
+  [data-theme="light"] .delta-pill.hot { color: #9A640D; }
+
+  /* Keycap chips (tactile PBT mechanical keys) */
+  .keycaps { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .keycap {
+    display: inline-flex; align-items: center; gap: 4px;
+    height: 19px; padding: 0 5px; border-radius: 3px;
+    background: var(--key-bg); border: 1px solid var(--key-edge);
+    box-shadow: 0 1px 0 var(--line-strong);
+    font: 500 9.5px/1 var(--mono); color: var(--text); white-space: nowrap; flex: none;
+  }
+  .keycap .k {
+    display: inline-grid; place-items: center; min-width: 13px; height: 13px; padding: 0 3px;
+    border-radius: 2px; background: var(--hover); color: var(--amber-hi); font-weight: 700; font-size: 9px;
+  }
+  [data-theme="light"] .keycap .k { color: #9A640D; background: var(--raised); }
+  .keycap .m { color: var(--text-2); font-size: 9px; }
+  .keycap .x { color: var(--amber); font-weight: 700; font-size: 9px; }
+
+  /* ── Calibrated Monitor Viewport ── */
+  .viewport {
+    position: relative; flex: 1; min-height: 0; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    padding: 18px 22px;
+    background-color: var(--stage-bg);
+    background-image: radial-gradient(var(--stage-dot) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+
+  .monitor-wrap {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    max-width: 100%; max-height: 100%; width: 100%; height: 100%;
+  }
+
+  /* Desktop calibrated frame */
+  .stage-box {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    max-width: 100%; max-height: 100%;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.08), 0 16px 40px rgba(0,0,0,0.45);
+    background: #050506; user-select: none;
+  }
+  .stage-box.zoomable { cursor: zoom-in; }
+  .stage-box.zoomed { cursor: zoom-out; overflow: hidden; }
+  .stage-box > img, .stage-box > canvas {
+    display: block; max-width: 100%; max-height: 100%; width: auto; height: auto;
+    object-fit: contain;
+  }
+  .stage-box.zoomed > img, .stage-box.zoomed > canvas {
+    transform: scale(2); transform-origin: var(--zx, 50%) var(--zy, 50%);
+    transition: transform 0.08s ease-out;
+  }
+  .reg-tick {
+    position: absolute; width: 9px; height: 9px; pointer-events: none;
+    border-color: var(--stage-tick); border-style: solid;
+  }
+  .reg-tick.tl { top: -8px; left: -8px; border-width: 1px 0 0 1px; }
+  .reg-tick.tr { top: -8px; right: -8px; border-width: 1px 1px 0 0; }
+  .reg-tick.bl { bottom: -8px; left: -8px; border-width: 0 0 1px 1px; }
+  .reg-tick.br { bottom: -8px; right: -8px; border-width: 0 1px 1px 0; }
+
+  .matte-stamp {
+    position: absolute; font: 500 9.5px/1 var(--mono); letter-spacing: 0.06em;
+    color: var(--stage-ink); pointer-events: none; white-space: nowrap;
+  }
+  .matte-stamp.tr { top: 6px; right: 10px; }
+  .matte-stamp.tl { top: 6px; left: 10px; }
+  .matte-stamp.bl { bottom: 6px; left: 10px; }
+  .matte-stamp.bc { bottom: 6px; left: 50%; transform: translateX(-50%); }
+  .matte-stamp.br { bottom: 6px; right: 10px; display: inline-flex; align-items: center; gap: 6px; }
+  .diff-swatch {
+    display: inline-block; width: 42px; height: 5px; border-radius: 2px;
+    background: linear-gradient(to right, #3a2a12, #E5A032 50%, #FF4D3D);
+    border: 1px solid rgba(255,255,255,0.14);
+  }
+  .zoom-badge {
+    position: absolute; top: 8px; right: 10px; padding: 2px 6px; border-radius: 3px;
+    background: rgba(9,9,11,0.88); border: 1px solid var(--amber-line);
+    font: 600 9.5px/1.2 var(--mono); color: var(--amber-hi); pointer-events: none;
+  }
+
+  /* Hardware Phone Bezel (for mobile / potato runs) */
+  .device-wrap {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; max-width: 100%; max-height: 100%;
+  }
+  .phone-bezel {
+    position: relative; display: flex; align-items: center;
+    padding: 12px 26px 12px 24px; border-radius: 22px;
+    background: linear-gradient(145deg, #222228 0%, #151519 45%, #1A1A20 100%);
+    box-shadow:
+      inset 0 0 0 1px rgba(255,255,255,0.14),
+      inset 0 0 0 2px #0D0D10,
+      0 20px 50px rgba(0,0,0,0.62);
+    max-width: min(640px, 94%);
+  }
+  .phone-speaker {
+    position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+    width: 3px; height: 32px; border-radius: 2px; background: #0A0A0C;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06);
+  }
+  .phone-cam {
+    position: absolute; left: 9px; top: 34%;
+    width: 5px; height: 5px; border-radius: 50%; background: #0B1220;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12);
+  }
+  .phone-home {
+    position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+    width: 3px; height: 42px; border-radius: 2px; background: rgba(255,255,255,0.16);
+  }
+  .phone-btn {
+    position: absolute; top: -3px; right: 96px; width: 40px; height: 3px;
+    border-radius: 2px 2px 0 0; background: #2D2D35;
+  }
+  .phone-screen {
+    position: relative; border-radius: 7px; overflow: hidden;
+    background: #000; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .phone-screen img, .phone-screen canvas {
+    display: block; max-width: 100%; max-height: calc(100vh - 300px); width: auto; height: auto;
+    min-width: 360px; object-fit: contain;
+  }
+  .device-label {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 3px 10px; border-radius: 3px;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09);
+    font: 500 9.5px/1.2 var(--mono); letter-spacing: 0.05em; color: var(--stage-ink-hi);
+  }
+  .device-label i { font-style: normal; color: var(--amber-hi); }
+
+  /* Split-Wipe Before/After */
+  .split-box { position: relative; max-width: 100%; max-height: 100%; touch-action: none; }
+  .split-prev {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+    pointer-events: none;
+  }
+  .split-curr { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; pointer-events: none; }
+  .split-line {
+    position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--amber);
+    left: var(--split, 50%); transform: translateX(-0.75px); pointer-events: none;
+  }
+  .split-handle {
+    position: absolute; top: 50%; left: var(--split, 50%); transform: translate(-50%, -50%);
+    width: 26px; height: 26px; border-radius: 50%;
+    background: #0F0F12; border: 1.5px solid var(--amber);
+    display: flex; align-items: center; justify-content: center; gap: 2px;
+    color: var(--amber-hi); font-size: 9px; cursor: ew-resize;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.55);
+  }
+  .split-handle svg { width: 12px; height: 12px; fill: currentColor; }
+  .split-overlay { position: absolute; inset: 0; cursor: ew-resize; }
+  .split-tag {
+    position: absolute; top: 6px; padding: 2px 6px; border-radius: 3px;
+    background: rgba(9,9,11,0.86); border: 1px solid rgba(255,255,255,0.14);
+    font: 600 9px/1.2 var(--mono); letter-spacing: 0.05em; color: var(--stage-ink-hi); pointer-events: none;
+  }
+  .split-tag.l { left: 10px; }
+  .split-tag.r { right: 10px; border-color: var(--amber-line); color: var(--amber-hi); }
+
+  /* Diff canvas */
+  .diff-canvas { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; }
+
   .stage-msg {
-    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 8px; padding: 24px; text-align: center; color: #8E8E96;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; padding: 24px; text-align: center; color: var(--stage-ink); font-size: 12px;
   }
-  .stage-msg code { font: 11px var(--mono); color: #F2F2F4; }
+  .stage-msg code { font: 11px var(--mono); color: var(--stage-ink-hi); }
 
-  /* Dock */
-  .dock { flex: none; background: var(--raised); border-top: 1px solid var(--line); }
+  /* ── Dock (Filmstrip + Full-Width Dual-Metric Profiler) ── */
+  .dock {
+    flex: none; background: var(--raised); border-top: 1px solid var(--line);
+    box-shadow: var(--spec);
+  }
   .film {
-    display: flex; gap: 6px; height: 66px; padding: 8px 12px;
+    display: flex; gap: 7px; height: 74px; padding: 8px 12px;
     overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--line);
   }
   .thumb {
-    position: relative; flex: none; width: 88px; height: 50px; overflow: hidden;
-    border: 1.5px solid var(--line-strong); border-radius: 3px; background: var(--stage-bg);
+    position: relative; flex: 1 1 0; min-width: 92px; max-width: 180px; height: 58px;
+    overflow: hidden; border: 1.5px solid var(--line-strong); border-radius: 4px;
+    background: var(--stage-bg); transition: border-color 0.1s;
   }
-  .thumb:hover { border-color: var(--text-3); }
+  .thumb:hover { border-color: var(--text-2); }
   .thumb.active { border-color: var(--amber); }
-  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0.68; }
-  .thumb:hover img, .thumb.active img { opacity: 1; }
-  .thumb .chip {
-    position: absolute; left: 0; bottom: 0; padding: 0 4px; font-size: 9px; line-height: 13px;
-    color: #F2F2F4; background: #0A0A0B; border-top-right-radius: 2px;
+  .thumb img {
+    display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0.62;
+    transition: opacity 0.12s, transform 0.18s ease-out;
   }
-  .thumb.active .chip { color: #0A0A0B; background: var(--amber); }
-  .thumb .dot { position: absolute; top: 4px; right: 4px; width: 5px; height: 5px; box-shadow: 0 0 0 1.5px #0A0A0B; }
-  .transport { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px 0 8px; }
-  .btns { display: flex; flex: none; }
-  .icon-btn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 3px; color: var(--text-2); }
+  .thumb:hover img { opacity: 0.92; transform: scale(1.03); }
+  .thumb.active img { opacity: 1; }
+  .thumb-scrim {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 18px;
+    display: flex; align-items: flex-end; justify-content: space-between; padding: 0 5px 2px;
+    background: linear-gradient(to top, rgba(9,9,11,0.92), transparent);
+    font: 600 9px/1.2 var(--mono); color: #F2F2F4;
+  }
+  .thumb.active .thumb-idx { color: var(--amber-hi); }
+  .thumb-fps { color: #C7C7D0; font-weight: 500; }
+  .thumb .dot {
+    position: absolute; top: 4px; right: 4px; width: 6px; height: 6px;
+    box-shadow: 0 0 0 1.5px rgba(9,9,11,0.9);
+  }
+
+  .transport {
+    display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 12px 0 8px;
+  }
+  .transport-ctrl { display: flex; align-items: center; gap: 4px; flex: none; }
+  .icon-btn {
+    display: grid; place-items: center; width: 26px; height: 26px; border-radius: 4px;
+    color: var(--text-2);
+  }
   .icon-btn:not(:disabled):hover { background: var(--hover); color: var(--text); }
-  .icon-btn svg { width: 14px; height: 14px; fill: currentColor; }
-  #playBtn { color: var(--text); }
+  .icon-btn svg { width: 13px; height: 13px; fill: currentColor; }
+  #playBtn { color: var(--text); background: var(--canvas); border: 1px solid var(--line); }
+  #playBtn:not(:disabled):hover { border-color: var(--line-strong); background: var(--hover); }
   #playBtn .i-pause, #playBtn.playing .i-play { display: none; }
   #playBtn.playing .i-pause { display: block; }
+  .speed-btn {
+    height: 22px; padding: 0 6px; border-radius: 3px; border: 1px solid var(--line);
+    background: var(--canvas); color: var(--text-2); font: 600 9.5px/1 var(--mono);
+  }
+  .speed-btn:hover { color: var(--text); border-color: var(--line-strong); }
+  .timecode {
+    margin-left: 4px; font-size: 10px; color: var(--text-2); white-space: nowrap; min-width: 72px;
+  }
+  .timecode b { color: var(--text); font-weight: 600; }
 
-  #scrubber {
-    --p: 0%; flex: 1; min-width: 60px; height: 20px; background: transparent;
-    -webkit-appearance: none; appearance: none; cursor: pointer;
+  .profiler-wrap {
+    flex: 1; min-width: 180px; height: 100%; display: flex; align-items: center;
+    padding-left: 10px; border-left: 1px solid var(--line);
   }
-  #scrubber::-webkit-slider-runnable-track {
-    height: 2px; background: linear-gradient(to right, var(--amber) var(--p), var(--line-strong) var(--p));
-  }
-  #scrubber::-webkit-slider-thumb {
-    -webkit-appearance: none; width: 8px; height: 14px; margin-top: -6px; border-radius: 2px; background: var(--amber);
-  }
-  #scrubber:hover::-webkit-slider-thumb { background: var(--amber-hi); }
-  #scrubber::-moz-range-track { height: 2px; background: var(--line-strong); }
-  #scrubber::-moz-range-progress { height: 2px; background: var(--amber); }
-  #scrubber::-moz-range-thumb { width: 8px; height: 14px; border: 0; border-radius: 2px; background: var(--amber); }
-  #stepLabel { flex: none; min-width: 34px; text-align: right; font-size: 11px; color: var(--text-2); }
-  .spark { display: flex; align-items: center; gap: 8px; flex: none; height: 100%; padding-left: 12px; border-left: 1px solid var(--line); }
-  .spark svg { display: block; width: 240px; height: 36px; }
-  .spark .ref { stroke: var(--line-strong); stroke-dasharray: 2 3; }
-  .spark text { font: 8.5px var(--mono); fill: var(--text-2); }
-  .spark .trace { fill: none; stroke: var(--text-2); stroke-width: 1.25; stroke-linejoin: round; }
-  .spark .pt { fill: var(--text-2); }
-  .spark .head { stroke: var(--amber); }
-  .spark .head-dot { fill: var(--amber); }
+  #fpsChart { display: block; width: 100%; height: 44px; overflow: visible; }
+  #fpsChart .ref60 { stroke: rgba(34,197,94,0.28); stroke-dasharray: 2 3; }
+  #fpsChart .ref30 { stroke: rgba(229,160,50,0.32); stroke-dasharray: 2 3; }
+  #fpsChart .ref-lbl { font: 8.5px var(--mono); fill: var(--text-3); }
+  #fpsChart .area { fill: var(--amber); opacity: 0.08; }
+  #fpsChart .trace { fill: none; stroke: var(--text-2); stroke-width: 1.5; stroke-linejoin: round; }
+  #fpsChart .p95-ok { fill: rgba(148,148,157,0.22); }
+  #fpsChart .p95-warn { fill: rgba(229,160,50,0.42); }
+  #fpsChart .p95-bad { fill: rgba(239,68,68,0.52); }
+  #fpsChart .pt { fill: var(--panel); stroke: var(--text-2); stroke-width: 1.3; cursor: pointer; }
+  #fpsChart .pt.fail { stroke: var(--fail); }
+  #fpsChart .pt:hover { stroke: var(--amber-hi); r: 4.5; }
+  #fpsChart .needle { stroke: var(--amber); stroke-width: 1; opacity: 0.85; }
+  #fpsChart .head-dot { fill: var(--amber); stroke: var(--raised); stroke-width: 1.5; }
+  #fpsChart .pill-bg { fill: var(--amber); }
+  #fpsChart .pill-txt { font: 700 8.5px var(--mono); fill: #09090B; }
 
-  /* Inspector */
+  /* ── Right Inspector (3 tabs: Trace | Profiler | Matrix) ── */
   .inspector { border-left: 1px solid var(--line); }
-  .step { border-bottom: 1px solid var(--line); }
-  .step-row {
-    display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto 6px; align-items: center; gap: 8px;
-    width: 100%; height: 32px; padding: 0 12px;
+  .tabs {
+    display: grid; grid-template-columns: repeat(3, 1fr); flex: none; height: 34px;
+    border-bottom: 1px solid var(--line); background: var(--raised);
   }
-  .step-row .mono { font-size: 10.5px; color: var(--text-2); }
-  .step-row .name { color: var(--text-2); }
+  .tab {
+    position: relative; display: flex; align-items: center; justify-content: center; gap: 5px;
+    font-size: 11px; font-weight: 500; color: var(--text-2);
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--text); font-weight: 600; }
+  .tab.active::after {
+    content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: var(--amber);
+  }
+  .tab .cnt { font: 500 9.5px var(--mono); color: var(--text-3); }
+  .tab.active .cnt { color: var(--amber); }
+
+  /* Compact 4-stat run health strip inside Trace */
+  .health {
+    display: grid; grid-template-columns: repeat(4, 1fr); flex: none;
+    border-bottom: 1px solid var(--line); background: var(--canvas);
+  }
+  .health > div {
+    padding: 7px 8px; display: flex; flex-direction: column; gap: 1px; min-width: 0;
+  }
+  .health > div + div { border-left: 1px solid var(--line); }
+  .health .k { font-size: 8.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-3); font-weight: 600; }
+  .health .v { font: 600 12px/1.2 var(--mono); color: var(--text); display: flex; align-items: center; gap: 4px; }
+  .health .v.good { color: var(--pass); }
+  .health .v.warn { color: var(--amber-hi); }
+  [data-theme="light"] .health .v.warn { color: #9A640D; }
+  .health .v.bad { color: var(--fail); }
+
+  /* Connected vertical timeline rail */
+  .step { position: relative; border-bottom: 1px solid var(--line); }
+  .step::before {
+    content: ""; position: absolute; left: 20px; top: 0; bottom: 0; width: 1px;
+    background: var(--line); pointer-events: none;
+  }
+  .step:first-of-type::before { top: 16px; }
+  .step:last-of-type::before { bottom: calc(100% - 16px); }
+  .step-row {
+    position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto auto;
+    align-items: center; gap: 7px; width: 100%; height: 33px; padding: 0 11px 0 8px;
+  }
+  .step-node {
+    position: relative; z-index: 1; display: grid; place-items: center;
+    width: 18px; height: 18px; margin: 0 auto; border-radius: 50%;
+    background: var(--panel); border: 1px solid var(--line-strong);
+    font: 600 8.5px/1 var(--mono); color: var(--text-2);
+  }
+  .step-node.fail { border-color: var(--fail); color: var(--fail); }
+  .step.active .step-node { background: var(--amber); border-color: var(--amber); color: #09090B; }
+  .step-row .name { font-size: 11.5px; color: var(--text-2); }
+  .step-row .dur { font-size: 10px; color: var(--text-3); }
+  .step-row .ratio { font-size: 10px; color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
   .step-row:hover { background: var(--raised); }
   .step-row:hover .name { color: var(--text); }
-  .step.active { background: var(--raised); box-shadow: inset 2px 0 0 var(--amber), inset 0 0 0 1px var(--line); }
+  .step.active {
+    background: var(--raised);
+    box-shadow: inset 2px 0 0 var(--amber);
+  }
   .step.active .step-row:hover { background: none; }
   .step.active .name { color: var(--text); font-weight: 600; }
-  .step-body { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.16s ease-out, visibility 0.16s; }
+
+  .step-body { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.14s ease-out, visibility 0.14s; }
   .step.active .step-body { grid-template-rows: 1fr; visibility: visible; }
   .step-body > div { min-height: 0; overflow: hidden; }
-  .step-inner { padding: 2px 12px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .action {
-    display: block; padding: 5px 7px; font: 10.5px/1.5 var(--mono); color: var(--text);
-    background: var(--canvas); border: 1px solid var(--line); border-radius: 3px; overflow-wrap: anywhere;
-  }
-  .chk { display: grid; grid-template-columns: 14px minmax(0, 1fr); font-size: 11px; line-height: 1.45; }
+  .step-inner { padding: 2px 11px 12px 36px; display: grid; gap: 9px; position: relative; z-index: 1; }
+
+  .chk { display: grid; grid-template-columns: 13px minmax(0, 1fr); font-size: 11px; line-height: 1.4; }
   .chk + .chk { margin-top: 4px; }
   .chk .ok { color: var(--pass); }
   .chk .no { color: var(--fail); }
-  .chk .detail { font-size: 10.5px; color: var(--text-2); overflow-wrap: anywhere; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 3px; }
-  .grid2 > div { display: flex; justify-content: space-between; gap: 6px; padding: 4px 7px; font-size: 10.5px; min-width: 0; }
+  .chk .detail { font-size: 10px; color: var(--text-2); overflow-wrap: anywhere; }
+
+  .vitals-card { border: 1px solid var(--line); border-radius: 4px; background: var(--canvas); overflow: hidden; }
+  .budget-bar { padding: 6px 8px 7px; border-bottom: 1px solid var(--line); }
+  .budget-top { display: flex; justify-content: space-between; font-size: 9.5px; margin-bottom: 4px; color: var(--text-2); }
+  .budget-top b { color: var(--text); font-weight: 600; }
+  .budget-track { position: relative; height: 4px; border-radius: 2px; background: var(--line); }
+  .budget-fill { height: 100%; border-radius: 2px; }
+  .budget-mark { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--text-3); opacity: 0.7; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; }
+  .grid2 > div {
+    display: flex; justify-content: space-between; gap: 5px; padding: 4px 8px;
+    font-size: 10px; min-width: 0; border-top: 1px solid var(--line);
+  }
+  .grid2 > div:nth-child(-n+2) { border-top: 0; }
   .grid2 > div:nth-child(even) { border-left: 1px solid var(--line); }
-  .grid2 > div:nth-child(n+3) { border-top: 1px solid var(--line); }
-  .grid2 span:first-child, .kv dt { color: var(--text-2); }
+  .grid2 span:first-child { color: var(--text-3); }
+  .grid2 span:last-child { color: var(--text); }
+
   .block > .label { margin-bottom: 4px; }
-  .kv { display: grid; grid-template-columns: minmax(0, 84px) minmax(0, 1fr); gap: 2px 8px; font: 10.5px/1.5 var(--mono); }
-  .kv dt, .kv dd { overflow-wrap: anywhere; }
+  .kv { display: grid; grid-template-columns: minmax(0, 74px) minmax(0, 1fr); gap: 2px 8px; font: 10px/1.5 var(--mono); }
+  .kv dt { color: var(--text-3); }
+  .kv dd { color: var(--text); overflow-wrap: anywhere; }
   .json {
-    max-height: 160px; overflow: auto; padding: 6px 7px; font: 10.5px/1.5 var(--mono);
-    background: var(--canvas); border: 1px solid var(--line); border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere;
+    max-height: 150px; overflow: auto; padding: 6px 8px; font: 10px/1.45 var(--mono);
+    background: var(--canvas); border: 1px solid var(--line); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere;
   }
   .err {
-    padding: 6px 8px; font: 10.5px/1.5 var(--mono); color: var(--text); overflow-wrap: anywhere;
-    background: var(--fail-tint); border: 1px solid var(--fail-line); border-radius: 3px;
+    padding: 6px 8px; font: 10px/1.45 var(--mono); color: var(--text); overflow-wrap: anywhere;
+    background: var(--fail-tint); border: 1px solid var(--fail-line); border-radius: 4px;
   }
   .err p + p { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--fail-line); }
-  .run-block { padding: 10px 12px; border-bottom: 1px solid var(--line); }
-  .empty { padding: 14px 12px; color: var(--text-2); }
-  .empty code { display: block; margin-top: 6px; font: 10.5px/1.5 var(--mono); color: var(--text); overflow-wrap: anywhere; }
 
-  @media (max-width: 1240px) {
-    main { grid-template-columns: 200px minmax(0, 1fr) 272px; }
-    .keys { flex-wrap: wrap; gap: 2px 10px; justify-content: flex-start; }
-    .telemetry { grid-template-columns: repeat(3, 1fr); height: 56px; }
-    .telemetry > div:nth-child(4) { border-left: 0; }
-    .telemetry > div:nth-child(n+4) { border-top: 1px solid var(--line); }
-    .spark svg { width: 160px; }
+  /* Profiler tab table */
+  .prof-table { width: 100%; border-collapse: collapse; font: 10px/1.3 var(--mono); }
+  .prof-table th {
+    position: sticky; top: 0; background: var(--panel); z-index: 1;
+    padding: 7px 6px; text-align: right; font-size: 9px; font-weight: 600;
+    letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-3);
+    border-bottom: 1px solid var(--line);
   }
-  /* Narrow: one scrolling column — runs, stage, inspector */
-  @media (max-width: 960px) {
+  .prof-table th:first-child, .prof-table td:first-child { text-align: left; padding-left: 10px; }
+  .prof-table th:last-child, .prof-table td:last-child { padding-right: 10px; }
+  .prof-table tr { cursor: pointer; border-bottom: 1px solid var(--line); }
+  .prof-table tbody tr:hover { background: var(--raised); }
+  .prof-table tbody tr.active { background: var(--hover); box-shadow: inset 2px 0 0 var(--amber); }
+  .prof-table td { padding: 6px 6px; text-align: right; color: var(--text-2); white-space: nowrap; }
+  .prof-table td.hi { color: var(--text); font-weight: 600; }
+  .mini-bar { display: inline-block; width: 28px; height: 4px; border-radius: 2px; background: var(--line); vertical-align: middle; margin-left: 4px; overflow: hidden; }
+  .mini-bar i { display: block; height: 100%; }
+  .prof-sec { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .prof-ok {
+    display: flex; align-items: center; gap: 6px; padding: 7px 9px; border-radius: 4px;
+    border: 1px solid var(--line); background: var(--canvas); color: var(--text-2); font-size: 10.5px;
+  }
+
+  /* Matrix tab */
+  .matrix-wrap { padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .mx-card {
+    display: block; width: 100%; padding: 9px 10px; border-radius: 4px;
+    border: 1px solid var(--line); background: var(--canvas); text-align: left;
+  }
+  .mx-card:hover { border-color: var(--line-strong); background: var(--raised); }
+  .mx-card.active { border-color: var(--amber-line); background: var(--raised); }
+  .mx-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .mx-name { font-size: 11.5px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .mx-tag {
+    flex: none; font: 600 9px/1 var(--mono); padding: 2px 5px; border-radius: 2px;
+    border: 1px solid var(--line-strong); color: var(--text-2); text-transform: uppercase;
+  }
+  .mx-stats {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    margin: 6px 0; font: 10px/1.3 var(--mono);
+  }
+  .mx-stats span { display: block; font-size: 8.5px; color: var(--text-3); text-transform: uppercase; }
+  .mx-stats b { color: var(--text); font-weight: 600; }
+  .mx-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .mx-bar i { display: block; height: 100%; }
+
+  .report-btn {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; height: 32px; border-radius: 4px;
+    background: var(--raised); border: 1px solid var(--line-strong);
+    color: var(--text); font-size: 11px; font-weight: 600;
+  }
+  .report-btn:hover { background: var(--hover); border-color: var(--amber-line); }
+  .report-btn.ok { color: var(--pass); border-color: rgba(34,197,94,0.45); }
+
+  .run-block { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .empty { padding: 14px 12px; color: var(--text-2); font-size: 11.5px; }
+  .empty code { display: block; margin-top: 6px; font: 10.5px/1.5 var(--mono); color: var(--text); }
+
+  /* ── Shortcuts Modal ── */
+  .modal-back {
+    position: fixed; inset: 0; z-index: 40; display: grid; place-items: center;
+    background: rgba(0,0,0,0.60); padding: 20px;
+  }
+  .modal {
+    width: 100%; max-width: 390px; background: var(--panel);
+    border: 1px solid var(--line-strong); border-radius: 6px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.6); overflow: hidden;
+  }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; background: var(--raised); border-bottom: 1px solid var(--line);
+  }
+  .modal-head h2 { font-size: 12px; font-weight: 600; }
+  .modal-body { padding: 10px 14px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+  .sc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--text-2); }
+  .sc-row kbd {
+    font: 600 10px/1.2 var(--mono); padding: 2px 5px; border-radius: 3px;
+    background: var(--key-bg); border: 1px solid var(--key-edge); color: var(--text);
+    box-shadow: 0 1px 0 var(--line-strong);
+  }
+
+  /* Responsive */
+  @media (max-width: 1180px) {
+    :root { --rail-w: 196px; --insp-w: 274px; }
+    .stage-chips { display: none; }
+    .hdr-cell.prof-meta { display: none; }
+  }
+  @media (max-width: 900px) {
     html, body { height: auto; overflow: visible; }
     .app { display: block; height: auto; }
-    header { height: 44px; position: sticky; top: 0; z-index: 2; }
-    main { display: block; }
-    .rail { border-right: 0; border-bottom: 1px solid var(--line); }
+    header { position: sticky; top: 0; z-index: 10; height: 44px; }
+    main, .app.no-left main, .app.no-right main { display: block; }
+    .rail, .inspector { visibility: visible !important; border: 0; border-bottom: 1px solid var(--line); }
     .rail .scroll { display: flex; overflow-x: auto; }
-    .run { flex: 0 0 220px; border-bottom: 0; border-right: 1px solid var(--line); }
-    .keys { display: none; }
-    .viewport { flex: none; aspect-ratio: 16 / 9; max-height: 70vh; width: 100%; }
-    .inspector { border-left: 0; border-top: 1px solid var(--line); }
+    .run { flex: 0 0 210px; border-bottom: 0; border-right: 1px solid var(--line); }
+    .bench, .keys, .rail-toggles { display: none; }
+    .viewport { min-height: 300px; max-height: 68vh; }
     .inspector .scroll { overflow: visible; }
+    .hdr-cell.verdict, .hdr-action span { display: none; }
   }
-  @media (max-width: 600px) {
-    #hdrStatus > span:not(.verdict), .theme-btn span { display: none; }
-    .telemetry > div { padding: 0 7px; gap: 4px; }
-    .telemetry .mono { font-size: 11px; }
-    .step-bar { height: auto; padding: 6px 12px; flex-direction: column; align-items: flex-start; gap: 2px; }
-    .step-bar .clip { max-width: 100%; }
-    .transport { flex-wrap: wrap; height: auto; padding: 8px 12px; }
-    .spark { width: 100%; height: 40px; padding: 0; border: 0; }
-    .spark svg { width: 100%; }
+  @media (prefers-reduced-motion: reduce) {
+    .step-body, .thumb img, .stage-box.zoomed > img { transition: none; }
   }
-  @media (prefers-reduced-motion: reduce) { .step-body { transition: none; } }
 </style>
 </head>
 <body>
-<div class="app">
+<div class="app" id="app">
   <header>
-    <div class="brand">
-      <img src="/logo.svg" alt="" />
-      <h1>ATHENA</h1>
+    <div class="hdr-left">
+      <div class="brand">
+        <img src="/logo.svg" alt="ATHENA" />
+        <h1>ATHENA</h1>
+      </div>
       <span class="slash">/</span>
-      <span class="title clip" id="runTitle">Replay console</span>
+      <span class="hdr-title clip" id="runTitle">Playtest Workbench</span>
+      <div class="rail-toggles">
+        <button class="chrome-btn on" id="toggleLeftBtn" type="button" title="Toggle playtests rail ([)" aria-label="Toggle playtests rail">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M5.5 2.5v11"/></svg>
+        </button>
+        <button class="chrome-btn on" id="toggleRightBtn" type="button" title="Toggle inspector (])" aria-label="Toggle inspector">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M10.5 2.5v11"/></svg>
+        </button>
+      </div>
     </div>
-    <div class="strip">
-      <div id="hdrStatus"></div>
-      <button class="theme-btn" id="themeBtn" type="button">
-        <svg class="moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M13.500 9.700A5.800 5.800 0 0 1 6.300 2.500a5.800 5.800 0 1 0 7.200 7.200z"/></svg>
-        <svg class="sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2.800"/><path d="M8 1.500v1.500M8 13v1.500M1.500 8H3M13 8h1.500M3.400 3.400l1.100 1.100M11.500 11.500l1.100 1.100M3.400 12.600l1.100-1.100M11.500 4.500l1.100-1.100"/></svg>
+
+    <div class="hdr-strip">
+      <div class="seg-cell">
+        <div class="seg" role="tablist" aria-label="Viewport mode">
+          <button type="button" data-view="frame" class="active" title="Single frame (1)">Frame</button>
+          <button type="button" data-view="split" title="Before / After wipe (2)">Split</button>
+          <button type="button" data-view="diff" title="Pixel delta heatmap (3)">Diff</button>
+        </div>
+      </div>
+      <div class="hdr-cell mono prof-meta" id="hdrProfile">--</div>
+      <div class="hdr-cell mono verdict" id="hdrVerdict">--</div>
+      <button class="hdr-action" id="copyBtn" type="button" title="Copy Markdown PR report (C)">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><rect x="5" y="5" width="8.5" height="8.5" rx="1.2"/><path d="M11 5V3.5A1.2 1.2 0 0 0 9.8 2.3H3.5A1.2 1.2 0 0 0 2.3 3.5v6.3A1.2 1.2 0 0 0 3.5 11H5"/></svg>
+        <span id="copyLabel">Report</span>
+      </button>
+      <button class="hdr-action theme-btn" id="themeBtn" type="button" title="Toggle theme (L)">
+        <svg class="moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><path d="M13.4 9.7A5.8 5.8 0 0 1 6.3 2.6a5.8 5.8 0 1 0 7.1 7.1z"/></svg>
+        <svg class="sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><circle cx="8" cy="8" r="2.7"/><path d="M8 1.5V3M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>
         <span id="themeLabel">Dark</span>
       </button>
     </div>
   </header>
 
   <main>
+    <!-- Left Rail: Playtests + Cross-Run Benchmark -->
     <aside class="side rail" aria-label="Playtests">
       <div class="side-head"><span class="label">Playtests</span><span class="mono" id="runCount">--</span></div>
       <div class="scroll" id="runList"></div>
-      <div class="keys"><span><kbd>← →</kbd> step</span><span><kbd>Space</kbd> play</span><span><kbd>L</kbd> theme</span></div>
+      <div class="bench" id="benchBox">
+        <div class="bench-head"><span class="label">Benchmark</span><span class="mono">vs 60 fps</span></div>
+        <div class="bench-list" id="benchList"></div>
+      </div>
+      <div class="keys">
+        <span><kbd>←→</kbd> step</span>
+        <span><kbd>Space</kbd> play</span>
+        <span><kbd>1-3</kbd> view</span>
+        <button type="button" class="keys-btn" id="keysBtn" title="All keyboard shortcuts (?)"><kbd>?</kbd> keys</button>
+      </div>
     </aside>
 
-    <section class="center" aria-label="Replay">
-      <div class="telemetry">
-        <div title="Average FPS across the run"><span class="label">Avg FPS</span><span class="mono" id="kFps">--</span></div>
-        <div title="Lowest step FPS in the run"><span class="label">Min FPS</span><span class="mono" id="kMin">--</span></div>
-        <div title="Worst p95 frame time in the run, in milliseconds"><span class="label">P95 Frame</span><span class="mono" id="kP95">--</span></div>
-        <div title="JS heap at the selected step, in megabytes"><span class="label">Heap</span><span class="mono" id="kHeap">--</span></div>
-        <div title="Steps passed"><span class="label">Steps</span><span class="mono" id="kSteps">--</span></div>
-        <div title="Console, page and WebGL errors in the run"><span class="label">Errors</span><span class="mono" id="kErr">--</span></div>
+    <!-- Center: Stage Strip + Calibrated Viewport + Filmstrip + Dual-Metric Profiler -->
+    <section class="center" aria-label="Replay viewport">
+      <div class="stage-bar">
+        <div class="stage-bar-left">
+          <span class="mono stage-idx" id="stageIdx">00/00</span>
+          <span class="stage-name clip" id="stageName">Select a playtest</span>
+          <div class="stage-chips" id="stageChips"></div>
+        </div>
+        <div class="stage-vitals mono" id="stageVitals">--</div>
       </div>
 
-      <div class="step-bar">
-        <div class="clip"><span class="mono idx" id="stageIdx">STEP --/--</span><span class="sep">·</span><span id="stageName">No step selected</span></div>
-        <div class="mono right" id="stageStats">--</div>
-      </div>
-      <div class="viewport">
-        <img id="frameImg" alt="" hidden />
+      <div class="viewport" id="viewport">
         <div class="stage-msg" id="stageMsg">Loading playtests…</div>
       </div>
 
       <div class="dock">
         <div class="film" id="film"></div>
         <div class="transport">
-          <div class="btns">
-            <button class="icon-btn" id="prevBtn" type="button" aria-label="Previous step" title="Previous step (←)" disabled><svg viewBox="0 0 16 16"><path d="M3 3h1.600v10H3zM13 3v10L5.800 8z"/></svg></button>
-            <button class="icon-btn" id="playBtn" type="button" aria-label="Play" title="Play / pause (Space)" disabled><svg class="i-play" viewBox="0 0 16 16"><path d="M4 2.500v11L13 8z"/></svg><svg class="i-pause" viewBox="0 0 16 16"><path d="M4 3h2.800v10H4zM9.200 3H12v10H9.200z"/></svg></button>
-            <button class="icon-btn" id="nextBtn" type="button" aria-label="Next step" title="Next step (→)" disabled><svg viewBox="0 0 16 16"><path d="M11.400 3H13v10h-1.600zM3 3v10l7.200-5z"/></svg></button>
+          <div class="transport-ctrl">
+            <button class="icon-btn" id="prevBtn" type="button" aria-label="Previous step" title="Previous step (←)" disabled><svg viewBox="0 0 16 16"><path d="M3 3h1.6v10H3zM13 3v10L5.8 8z"/></svg></button>
+            <button class="icon-btn" id="playBtn" type="button" aria-label="Play" title="Play / pause (Space)" disabled><svg class="i-play" viewBox="0 0 16 16"><path d="M4.5 2.5v11l8.5-5.5z"/></svg><svg class="i-pause" viewBox="0 0 16 16"><path d="M4 3h2.8v10H4zM9.2 3H12v10H9.2z"/></svg></button>
+            <button class="icon-btn" id="nextBtn" type="button" aria-label="Next step" title="Next step (→)" disabled><svg viewBox="0 0 16 16"><path d="M11.4 3H13v10h-1.6zM3 3v10l7.2-5z"/></svg></button>
+            <button class="speed-btn" id="speedBtn" type="button" title="Playback speed">1×</button>
+            <span class="timecode mono" id="timecode"><b>0.0s</b> / 0.0s</span>
           </div>
-          <input type="range" id="scrubber" min="0" max="0" value="0" aria-label="Step" disabled />
-          <div class="mono" id="stepLabel">0/0</div>
-          <div class="spark"><span class="label">FPS</span><svg id="fpsChart" viewBox="0 0 240 36" role="img" aria-label="FPS per step"></svg></div>
+          <div class="profiler-wrap" id="profilerWrap">
+            <svg id="fpsChart" role="img" aria-label="FPS and P95 frame-time timeline"></svg>
+          </div>
         </div>
       </div>
     </section>
 
-    <aside class="side inspector" aria-label="Steps and assertions">
-      <div class="side-head"><span class="label">Steps &amp; Assertions</span><span class="mono" id="passRatio">--</span></div>
-      <div class="scroll" id="stepsList"></div>
+    <!-- Right Inspector: Trace | Profiler | Matrix -->
+    <aside class="side inspector" aria-label="Inspector">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" data-tab="trace">Trace <span class="cnt" id="tabStepCnt">--</span></button>
+        <button type="button" class="tab" data-tab="profiler">Profiler</button>
+        <button type="button" class="tab" data-tab="matrix">Matrix <span class="cnt" id="tabRunCnt">--</span></button>
+      </div>
+      <div class="health" id="healthBar"></div>
+      <div class="scroll" id="inspectorBody"></div>
     </aside>
   </main>
 </div>
 
+<!-- Keyboard Shortcuts Modal -->
+<div class="modal-back" id="keysModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="keysTitle">
+    <div class="modal-head">
+      <h2 id="keysTitle">Keyboard Shortcuts</h2>
+      <button type="button" class="chrome-btn" id="closeModalBtn" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="sc-row"><span>Previous / Next step</span><kbd>← →</kbd></div>
+      <div class="sc-row"><span>First / Last step</span><kbd>Home End</kbd></div>
+      <div class="sc-row"><span>Play / Pause</span><kbd>Space</kbd></div>
+      <div class="sc-row"><span>Frame mode</span><kbd>1</kbd></div>
+      <div class="sc-row"><span>Split wipe diff</span><kbd>2</kbd></div>
+      <div class="sc-row"><span>Pixel heatmap diff</span><kbd>3</kbd></div>
+      <div class="sc-row"><span>Toggle 2× zoom</span><kbd>Z</kbd></div>
+      <div class="sc-row"><span>Toggle left rail</span><kbd>[</kbd></div>
+      <div class="sc-row"><span>Toggle inspector</span><kbd>]</kbd></div>
+      <div class="sc-row"><span>Dark / Light theme</span><kbd>L</kbd></div>
+      <div class="sc-row"><span>Copy PR report</span><kbd>C</kbd></div>
+      <div class="sc-row"><span>Reset zoom / close</span><kbd>Esc</kbd></div>
+    </div>
+  </div>
+</div>
+
 <script>
-const PLAY_MS = 850;
+/* ── State ── */
+const SPEEDS = [0.5, 1, 2];
+const HUD_LABELS = {
+  bossTitle: 'Boss',
+  bossTag: 'State',
+  hpNum: 'HP',
+  ultNum: 'Ultimate',
+  ovTitle: 'Screen',
+  meta: 'Engine',
+  fps: 'Game FPS',
+};
+
 let runs = [];
 let activeRun = null;
+let activeRunIdx = 0;
 let stepIdx = 0;
+let viewMode = 'frame';
+let activeTab = 'trace';
+let splitPct = 50;
+let zoomed = false;
+let speedIdx = 1;
 let playTimer = null;
 let revealTimer = null;
+let copyTimer = null;
+let chartWidth = 520;
+let diffRequestSeq = 0;
+
+// Client-side diff cache: key = `${run.id}:${stepIdx}` -> { deltaPct, dataUrl, w, h }
+const diffCache = new Map();
+const imgCache = new Map();
 
 const $ = (id) => document.getElementById(id);
 const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
@@ -380,19 +888,94 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const num = (v, unit = '') => (isNum(v) ? `${v}${unit}` : '--');
 const secs = (ms) => (isNum(ms) ? `${(ms / 1000).toFixed(1)}s` : '--');
 const pad2 = (n) => String(n).padStart(2, '0');
-const status = (ok) => (ok ? 'pass' : 'fail');
-const asText = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v));
-const clamp = (v, max) => Math.max(0, Math.min(max, Math.trunc(v)));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const stepsOf = (r) => r?.steps || [];
 const shotUrl = (run, step) => `/runs/${encodeURIComponent(run.id)}/${step.screenshot}`;
+const asText = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v));
 
-/* ---------- Theme ---------- */
+const fpsColor = (v) => (!isNum(v) ? 'var(--text-3)' : v >= 45 ? 'var(--pass)' : v >= 25 ? 'var(--amber)' : 'var(--fail)');
+const p95Color = (v) => (!isNum(v) ? 'var(--text-3)' : v <= 17.5 ? 'var(--pass)' : v <= 33.5 ? 'var(--amber)' : 'var(--fail)');
+const fpsClass = (v) => (!isNum(v) ? '' : v >= 45 ? 'good' : v >= 25 ? 'warn' : 'bad');
+const p95Class = (v) => (!isNum(v) ? '' : v <= 17.5 ? 'good' : v <= 33.5 ? 'warn' : 'bad');
+
+function shortTag(r) {
+  const p = r.profile || {};
+  if (p.name === 'potato') return `POTATO ${p.cpuThrottle > 1 ? p.cpuThrottle + '×' : ''}`.trim();
+  if (/wasm/i.test(r.name || '')) return 'WASM 4T';
+  if (p.mobile) return 'MOBILE';
+  return (p.name || 'DESKTOP').toUpperCase();
+}
+
+function profileBadge(p = {}) {
+  const res = isNum(p.width) && isNum(p.height) ? `${p.width}×${p.height}` : (p.name || 'desktop');
+  const parts = [];
+  if (p.name === 'potato') parts.push('POTATO');
+  else parts.push(res);
+  if (p.cpuThrottle > 1) parts.push(`${p.cpuThrottle}× CPU`);
+  if (p.network?.latency) parts.push(`3G ${p.network.latency}ms`);
+  return parts.join(' · ');
+}
+
+function humanHudKey(k) {
+  if (HUD_LABELS[k]) return HUD_LABELS[k];
+  return k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/* ── Parse action strings into tactile mechanical keycap chips ── */
+function parseActionChips(action) {
+  if (!action) return [];
+  const parts = String(action).split(/\s*(?:→|->)\s*/).map((s) => s.trim()).filter(Boolean);
+  const raw = parts.map((p) => {
+    let m;
+    if ((m = p.match(/^tap_key\(([^,)]+)(?:,\s*([^)]+))?\)$/i))) {
+      const k = m[1].replace(/^Key/, '').replace(/^Digit/, '');
+      return { kind: 'key', key: k, meta: m[2] || '' };
+    }
+    if ((m = p.match(/^hold_key\(([^,)]+)(?:,\s*([^)]+))?\)$/i))) {
+      const k = m[1].replace(/^Key/, '').replace(/^Digit/, '');
+      return { kind: 'key', key: k, meta: m[2] ? `hold ${m[2]}` : 'hold' };
+    }
+    if ((m = p.match(/^click\(([^)]+)\)$/i))) {
+      return { kind: 'act', key: 'CLICK', meta: m[1].trim() };
+    }
+    if ((m = p.match(/^drag\(([^)]+)\)$/i))) {
+      return { kind: 'act', key: 'DRAG', meta: m[1].length > 14 ? `${m[1].slice(0, 12)}…` : m[1] };
+    }
+    if (/^reset_metrics/i.test(p)) return { kind: 'sys', key: 'RESET', meta: 'metrics' };
+    if (/^wait/i.test(p)) return { kind: 'sys', key: 'WAIT', meta: '' };
+    return { kind: 'act', key: p.length > 22 ? p.slice(0, 20) + '…' : p, meta: '' };
+  });
+  // Collapse consecutive identical chips
+  const grouped = [];
+  for (const c of raw) {
+    const prev = grouped[grouped.length - 1];
+    if (prev && prev.kind === c.kind && prev.key === c.key && prev.meta === c.meta) {
+      prev.count += 1;
+    } else {
+      grouped.push({ ...c, count: 1 });
+    }
+  }
+  return grouped;
+}
+
+function renderKeycaps(action, max = 99) {
+  const chips = parseActionChips(action).slice(0, max);
+  if (!chips.length) return '';
+  return `<div class="keycaps">${chips.map((c) => {
+    const meta = c.meta ? `<span class="m">${escapeHtml(c.meta)}</span>` : '';
+    const mult = c.count > 1 ? `<span class="x">×${c.count}</span>` : '';
+    if (c.kind === 'key') {
+      return `<span class="keycap"><span class="k">${escapeHtml(c.key)}</span>${meta}${mult}</span>`;
+    }
+    return `<span class="keycap"><span>${escapeHtml(c.key)}</span>${meta}${mult}</span>`;
+  }).join('')}</div>`;
+}
+
+/* ── Theme, View, Tab, Rail toggles ── */
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   $('themeLabel').textContent = theme === 'light' ? 'Light' : 'Dark';
-  const hint = `Switch to ${theme === 'light' ? 'dark' : 'light'} theme`;
-  $('themeBtn').title = `${hint} (L)`;
-  $('themeBtn').setAttribute('aria-label', hint);
+  $('themeBtn').title = `Switch to ${theme === 'light' ? 'dark' : 'light'} theme (L)`;
 }
 function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
@@ -400,252 +983,768 @@ function toggleTheme() {
   try { localStorage.setItem('athena-theme', next); } catch {}
 }
 
-/* ---------- Runs ---------- */
+function setView(v) {
+  if (!['frame', 'split', 'diff'].includes(v)) v = 'frame';
+  viewMode = v;
+  zoomed = false;
+  document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+  renderViewport();
+}
+
+function setTab(t) {
+  if (!['trace', 'profiler', 'matrix'].includes(t)) t = 'trace';
+  activeTab = t;
+  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === t));
+  $('healthBar').hidden = t !== 'trace';
+  renderInspector();
+}
+
+function toggleRail(side) {
+  const app = $('app');
+  if (side === 'left') {
+    const off = app.classList.toggle('no-left');
+    $('toggleLeftBtn').classList.toggle('on', !off);
+  } else {
+    const off = app.classList.toggle('no-right');
+    $('toggleRightBtn').classList.toggle('on', !off);
+  }
+  setTimeout(measureAndDrawChart, 20);
+}
+
+/* ── Client-side pixel diff engine (same-origin canvas, zero CORS taint) ── */
+function loadImage(url) {
+  if (imgCache.has(url)) return imgCache.get(url);
+  const p = new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = url;
+  });
+  imgCache.set(url, p);
+  return p;
+}
+
+async function computeDiff(run, idx) {
+  const steps = stepsOf(run);
+  if (!run || idx <= 0 || !steps[idx]?.screenshot || !steps[idx - 1]?.screenshot) return null;
+  const key = `${run.id}:${idx}`;
+  if (diffCache.has(key)) return diffCache.get(key);
+
+  const [prevImg, currImg] = await Promise.all([
+    loadImage(shotUrl(run, steps[idx - 1])),
+    loadImage(shotUrl(run, steps[idx])),
+  ]);
+  const srcW = currImg.naturalWidth || 640;
+  const srcH = currImg.naturalHeight || 360;
+  const scale = Math.min(1, 640 / srcW);
+  const w = Math.max(1, Math.round(srcW * scale));
+  const h = Math.max(1, Math.round(srcH * scale));
+
+  const cA = document.createElement('canvas');
+  const cB = document.createElement('canvas');
+  const cO = document.createElement('canvas');
+  cA.width = cB.width = cO.width = w;
+  cA.height = cB.height = cO.height = h;
+  const gA = cA.getContext('2d', { willReadFrequently: true });
+  const gB = cB.getContext('2d', { willReadFrequently: true });
+  const gO = cO.getContext('2d');
+  gA.drawImage(prevImg, 0, 0, w, h);
+  gB.drawImage(currImg, 0, 0, w, h);
+
+  const dA = gA.getImageData(0, 0, w, h).data;
+  const dB = gB.getImageData(0, 0, w, h).data;
+  const out = gO.createImageData(w, h);
+  const dO = out.data;
+  const total = w * h;
+  let changed = 0;
+
+  for (let i = 0; i < total; i++) {
+    const o = i * 4;
+    const dr = Math.abs(dB[o] - dA[o]);
+    const dg = Math.abs(dB[o + 1] - dA[o + 1]);
+    const db = Math.abs(dB[o + 2] - dA[o + 2]);
+    const dist = dr + dg + db;
+    // Current frame desaturated & dimmed (~28% luminance)
+    const lum = (dB[o] * 0.299 + dB[o + 1] * 0.587 + dB[o + 2] * 0.114) * 0.28;
+    if (dist > 20) {
+      changed++;
+      const t = Math.min(1, (dist - 20) / 220);
+      // Warm Signal Amber (#E5A032) -> Hot Coral-Red (#FF4D3D)
+      const hr = 229 + (255 - 229) * t;
+      const hg = 160 + (77 - 160) * t;
+      const hb = 50 + (61 - 50) * t;
+      const a = 0.38 + 0.60 * t;
+      dO[o] = Math.round(lum * (1 - a) + hr * a);
+      dO[o + 1] = Math.round(lum * (1 - a) + hg * a);
+      dO[o + 2] = Math.round(lum * (1 - a) + hb * a);
+    } else {
+      dO[o] = lum;
+      dO[o + 1] = lum;
+      dO[o + 2] = lum + 2;
+    }
+    dO[o + 3] = 255;
+  }
+  gO.putImageData(out, 0, 0);
+  const result = { deltaPct: (changed / total) * 100, dataUrl: cO.toDataURL('image/png'), w, h };
+  diffCache.set(key, result);
+  return result;
+}
+
+function updateDeltaDisplay(run, idx) {
+  const key = `${run.id}:${idx}`;
+  const cached = diffCache.get(key);
+  if (cached) {
+    applyDeltaBadges(cached.deltaPct);
+    return;
+  }
+  if (idx <= 0) {
+    applyDeltaBadges(null);
+    return;
+  }
+  const req = ++diffRequestSeq;
+  computeDiff(run, idx).then((res) => {
+    if (req !== diffRequestSeq || activeRun?.id !== run.id || stepIdx !== idx) return;
+    applyDeltaBadges(res ? res.deltaPct : null);
+    if (viewMode === 'diff' && res) {
+      const c = $('diffImg');
+      if (c) { c.src = res.dataUrl; c.hidden = false; }
+      const leg = $('diffDeltaTxt');
+      if (leg) leg.textContent = `${res.deltaPct.toFixed(1)}% changed`;
+    }
+    if (viewMode === 'split' && res) {
+      const s = $('splitDeltaTxt');
+      if (s) s.textContent = `Δ ${res.deltaPct.toFixed(1)}% pixels changed`;
+    }
+  }).catch(() => {});
+}
+
+function applyDeltaBadges(pct) {
+  const pill = $('stageDelta');
+  if (pill) {
+    if (pct === null) { pill.textContent = 'Δ —'; pill.classList.remove('hot'); }
+    else { pill.textContent = `Δ ${pct.toFixed(1)}%`; pill.classList.toggle('hot', pct >= 15); }
+  }
+  const insp = document.querySelector(`[data-vital-delta="${stepIdx}"]`);
+  if (insp) insp.textContent = pct === null ? '—' : `${pct.toFixed(1)}%`;
+}
+
+/* ── Copy Markdown PR Report ── */
+function buildMarkdownReport() {
+  const lines = [
+    '### ATHENA Playtest Report',
+    '',
+    '| Playtest | Profile | Mode | Avg FPS | Min FPS | Max P95 | Steps | Errors | Result |',
+    '| :--- | :--- | :--- | ---: | ---: | ---: | :---: | ---: | :---: |',
+  ];
+  for (const r of runs) {
+    const s = r.summary || {};
+    lines.push(`| ${r.name} | ${shortTag(r)} | ${String(r.mode || '').toUpperCase()} | ${num(s.avgFps)} | ${num(s.minFps)} | ${num(s.maxP95Ms, ' ms')} | ${s.passedSteps ?? 0}/${s.steps ?? 0} | ${num(s.totalErrors)} | ${r.passed ? 'PASS' : 'FAIL'} |`);
+  }
+  return lines.join('\n');
+}
+
+async function copyReport(btnId = 'copyBtn', labelId = 'copyLabel', origText = 'Report') {
+  const md = buildMarkdownReport();
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(md);
+    ok = true;
+  } catch {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = md; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove();
+    } catch {}
+  }
+  const btn = $(btnId), lbl = $(labelId);
+  if (btn && lbl) {
+    btn.classList.toggle('ok', ok);
+    lbl.textContent = ok ? 'Copied!' : 'Failed';
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => { btn.classList.remove('ok'); lbl.textContent = origText; }, 1500);
+  }
+}
+
+/* ── Load Runs ── */
 async function loadRuns() {
   const qs = new URLSearchParams(location.search);
+  const initView = qs.get('view');
+  const initTab = qs.get('tab');
+  if (initView) viewMode = ['frame', 'split', 'diff'].includes(initView) ? initView : 'frame';
+  if (initTab) activeTab = ['trace', 'profiler', 'matrix'].includes(initTab) ? initTab : 'trace';
+  document.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === viewMode));
+  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
+  $('healthBar').hidden = activeTab !== 'trace';
+
   try {
     const resp = await fetch('/api/runs');
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     runs = (await resp.json()).runs || [];
   } catch (err) {
     $('runList').innerHTML = '<div class="empty">Playtests unavailable.</div>';
-    $('stepsList').innerHTML = '';
-    showMessage(`Could not load playtests (${escapeHtml(err.message)}). Check that the console server is running, then reload.`);
+    $('inspectorBody').innerHTML = '';
+    $('stageMsg').innerHTML = `Could not load playtests (${escapeHtml(err.message)}).`;
     return;
   }
   $('runCount').textContent = runs.length;
-  if (runs.length === 0) {
+  $('tabRunCnt').textContent = runs.length;
+  if (!runs.length) {
     $('runList').innerHTML = '<div class="empty">No playtests yet.</div>';
-    $('stepsList').innerHTML = '<div class="empty">Steps appear here once a playtest is recorded.</div>';
-    showMessage('Record a playtest, then reload.<code>athena run examples/golden-duel.json</code>');
+    $('benchBox').hidden = true;
+    $('stageMsg').innerHTML = 'Record a playtest, then reload.<code>athena run examples/golden-duel.json</code>';
     return;
   }
-  renderRunList();
-  const run = Number(qs.get('run'));
-  const step = qs.has('step') ? Number(qs.get('step')) : NaN;
-  selectRun(Number.isFinite(run) ? clamp(run, runs.length - 1) : 0, step);
+  const rIdx = qs.has('run') ? clamp(Number(qs.get('run')) || 0, 0, runs.length - 1) : 0;
+  const initStep = qs.has('step') ? Number(qs.get('step')) : NaN;
+  selectRun(rIdx, initStep);
 }
 
-function renderRunList() {
+/* ── Left Rail Rendering ── */
+function renderLeftRail() {
   $('runList').innerHTML = runs.map((r, i) => {
-    const cpu = r.profile?.cpuThrottle;
-    const fps = `${num(r.summary?.avgFps)} fps`;
-    const profile = r.profile?.name || 'desktop';
-    const meta = cpu > 1 ? [profile, `${cpu}×`, fps] : [profile, fps, secs(r.durationMs)];
+    const s = r.summary || {};
+    const avg = isNum(s.avgFps) ? s.avgFps : 0;
+    const pct = clamp((avg / 60) * 100, 0, 100);
+    const p = r.profile || {};
+    const meta = p.cpuThrottle > 1 ? `${p.name} ${p.cpuThrottle}× · ${secs(r.durationMs)}` : `${p.name || 'desktop'} · ${secs(r.durationMs)}`;
     return `
-      <button type="button" class="run" data-i="${i}" title="${escapeHtml(r.name)}">
-        <span class="run-top"><span class="dot ${status(r.passed)}" role="img" aria-label="${r.passed ? 'Passed' : 'Failed'}"></span><span class="run-name clip">${escapeHtml(r.name)}</span></span>
-        <span class="run-meta mono clip" style="display:block">${escapeHtml(meta.join(' · '))}</span>
+      <button type="button" class="run ${i === activeRunIdx ? 'active' : ''}" data-run="${i}" title="${escapeHtml(r.name)}">
+        <span class="run-top">
+          <span class="dot ${r.passed ? 'pass' : 'fail'}"></span>
+          <span class="run-name clip">${escapeHtml(r.name)}</span>
+        </span>
+        <span class="run-meta mono">
+          <span class="clip">${escapeHtml(meta)}</span>
+          <span class="fps-num">${num(s.avgFps)}</span>
+        </span>
+        <span class="run-bar-track"><span class="run-bar-fill" style="width:${pct.toFixed(1)}%;background:${fpsColor(avg)}"></span></span>
+      </button>`;
+  }).join('');
+
+  $('benchList').innerHTML = runs.map((r, i) => {
+    const s = r.summary || {};
+    const avg = isNum(s.avgFps) ? s.avgFps : 0;
+    const maxScale = Math.max(66, ...runs.map((x) => x.summary?.avgFps || 0));
+    const fillW = clamp((avg / maxScale) * 100, 0, 100);
+    const tickX = clamp((60 / maxScale) * 100, 0, 100);
+    return `
+      <button type="button" class="bench-row ${i === activeRunIdx ? 'active' : ''}" data-run="${i}" title="${escapeHtml(r.name)}">
+        <div class="bench-row-top">
+          <span class="bench-tag">${escapeHtml(shortTag(r))}</span>
+          <span class="bench-val mono">${num(s.avgFps)}<span>p95 ${num(s.maxP95Ms)}ms</span></span>
+        </div>
+        <div class="bench-track">
+          <div class="bench-fill" style="width:${fillW.toFixed(1)}%;background:${fpsColor(avg)}"></div>
+          <div class="bench-tick" style="left:${tickX.toFixed(1)}%"></div>
+        </div>
       </button>`;
   }).join('');
 }
 
-function selectRun(i, step = NaN) {
+/* ── Select Run & Step ── */
+function selectRun(i, customStep = NaN) {
   stopPlay();
-  activeRun = runs[i];
+  zoomed = false;
+  activeRunIdx = clamp(i, 0, runs.length - 1);
+  activeRun = runs[activeRunIdx];
   const steps = stepsOf(activeRun);
-  // Step 0 is usually a title screen, so open on step 1 unless the URL names one.
-  stepIdx = clamp(Number.isFinite(step) ? step : 1, Math.max(0, steps.length - 1));
-  markActive($('runList'), i);
-  renderRun();
-}
+  stepIdx = Number.isFinite(customStep)
+    ? clamp(Math.trunc(customStep), 0, Math.max(0, steps.length - 1))
+    : Math.min(Math.max(0, steps.length - 1), steps.length > 1 ? 1 : 0);
 
-function markActive(container, i) {
-  [...container.querySelectorAll('[data-i]')].forEach((el) => {
-    const on = Number(el.dataset.i) === i;
-    el.classList.toggle('active', on);
-    if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
-  });
-}
-
-function renderRun() {
-  const r = activeRun;
-  const steps = stepsOf(r);
-  const sum = r.summary || {};
-  const p = r.profile || {};
-  const res = isNum(p.width) && isNum(p.height) ? `${p.width}×${p.height}` : (p.name || 'desktop');
-  const ratio = `${sum.passedSteps ?? 0}/${sum.steps ?? steps.length}`;
-
-  $('runTitle').textContent = r.name;
-  $('runTitle').title = r.name;
-  $('hdrStatus').innerHTML = `
-    <span class="mono">${escapeHtml(res)}${p.cpuThrottle > 1 ? ` · ${escapeHtml(p.cpuThrottle)}× CPU` : ''}</span>
-    <span class="mono">${escapeHtml(String(r.mode || '--').toUpperCase())}</span>
-    <span class="mono verdict"><i class="dot ${status(r.passed)}"></i>${r.passed ? 'PASS' : 'FAIL'}</span>`;
-
-  $('kFps').textContent = num(sum.avgFps);
-  $('kMin').textContent = num(sum.minFps);
-  $('kP95').textContent = num(sum.maxP95Ms, ' ms');
-  $('kSteps').textContent = ratio;
-  $('kErr').textContent = num(sum.totalErrors);
-  $('kErr').classList.toggle('bad', sum.totalErrors > 0);
-  $('passRatio').textContent = ratio;
+  const sum = activeRun.summary || {};
+  $('runTitle').textContent = activeRun.name;
+  $('runTitle').title = activeRun.name;
+  $('hdrProfile').textContent = profileBadge(activeRun.profile);
+  $('hdrVerdict').innerHTML = `<i class="dot ${activeRun.passed ? 'pass' : 'fail'}"></i>${activeRun.passed ? 'PASS' : 'FAIL'} <span style="color:var(--text-3);font-weight:400">${sum.passedSteps ?? 0}/${sum.steps ?? steps.length}</span>`;
+  $('tabStepCnt').textContent = `${sum.passedSteps ?? 0}/${sum.steps ?? steps.length}`;
 
   const none = steps.length === 0;
-  for (const id of ['prevBtn', 'playBtn', 'nextBtn', 'scrubber']) $(id).disabled = none;
-  $('scrubber').max = Math.max(0, steps.length - 1);
+  ['prevBtn', 'playBtn', 'nextBtn'].forEach((id) => { $(id).disabled = none; });
 
-  $('film').innerHTML = steps.map((s, i) => `
-    <button type="button" class="thumb" data-i="${i}" title="${escapeHtml(s.name)}" aria-label="Step ${i + 1}: ${escapeHtml(s.name)}">
-      ${s.screenshot ? `<img src="${escapeHtml(shotUrl(r, s))}" alt="" draggable="false" />` : ''}
-      <span class="chip mono">${pad2(i + 1)}</span><span class="dot ${status(s.passed)}"></span>
-    </button>`).join('');
-  $('film').scrollLeft = 0;
-
-  renderSteps(r, steps);
-  $('stepsList').scrollTop = 0;
-
-  if (none) {
-    $('stageIdx').textContent = 'STEP 00/00';
-    $('stageName').textContent = 'No steps recorded';
-    $('stageStats').textContent = '--';
-    $('stepLabel').textContent = '0/0';
-    $('kHeap').textContent = '--';
-    $('scrubber').style.setProperty('--p', '0%');
-    renderChart(steps);
-    showMessage(r.fatalError ? 'The run stopped before its first step. See the error in the inspector.' : 'This run has no recorded steps.');
-    return;
-  }
+  renderLeftRail();
+  renderFilmstrip(activeRun, steps);
+  renderHealthBar(activeRun);
+  renderInspector();
   showStep(stepIdx);
 }
 
-/* ---------- Inspector ---------- */
-const checksHtml = (checks) => checks.map((c) => `
-  <div class="chk"><span class="${c.passed ? 'ok' : 'no'}">${c.passed ? '✓' : '✗'}</span><div>
-    <div>${escapeHtml(c.label)}</div><div class="detail mono">${escapeHtml(c.detail)}</div>
-  </div></div>`).join('');
-const errorsHtml = (errs) => `<div class="err">${errs.map((e) => `<p>${escapeHtml(asText(e))}</p>`).join('')}</div>`;
-
-function stepBodyHtml(s) {
-  const t = s.telemetry || {};
-  const checks = s.checks || [];
-  const hud = Object.entries(t.hud || {});
-  const errs = [...(s.error ? [s.error] : []), ...(t.consoleErrors || []), ...(t.pageErrors || [])];
-  const cells = [
-    ['fps', num(t.fps)],
-    ['p95', num(t.p95FrameMs, ' ms')],
-    ['dropped', num(t.droppedFrames)],
-    ['heap', num(t.heapMB, ' MB')],
-    ['png', isNum(t.pngBytes) ? `${Math.round(t.pngBytes / 1024)} KB` : '--'],
-    ['hash', t.frameHash ? String(t.frameHash).slice(0, 8) : '--', t.frameHash],
-  ];
-  return `
-    ${s.action ? `<code class="action">${escapeHtml(s.action)}</code>` : ''}
-    ${errs.length ? errorsHtml(errs) : ''}
-    ${checks.length ? `<div>${checksHtml(checks)}</div>` : ''}
-    <div class="grid2 mono">${cells.map(([k, v, full]) => `<div${full ? ` title="${escapeHtml(full)}"` : ''}><span>${k}</span><span>${escapeHtml(v)}</span></div>`).join('')}</div>
-    ${hud.length ? `<div class="block"><div class="label">HUD</div><dl class="kv">${hud.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(asText(v))}</dd>`).join('')}</dl></div>` : ''}
-    ${t.gameState != null ? `<div class="block"><div class="label">Game state</div><pre class="json">${escapeHtml(JSON.stringify(t.gameState, null, 2))}</pre></div>` : ''}`;
+function renderHealthBar(r) {
+  const s = r.summary || {};
+  $('healthBar').innerHTML = `
+    <div><span class="k">Avg FPS</span><span class="v ${fpsClass(s.avgFps)}">${num(s.avgFps)}</span></div>
+    <div><span class="k">Min FPS</span><span class="v ${fpsClass(s.minFps)}">${num(s.minFps)}</span></div>
+    <div><span class="k">Max P95</span><span class="v ${p95Class(s.maxP95Ms)}">${num(s.maxP95Ms, 'ms')}</span></div>
+    <div><span class="k">Errors</span><span class="v ${s.totalErrors > 0 ? 'bad' : 'good'}">${num(s.totalErrors)}</span></div>`;
 }
 
-function renderSteps(r, steps) {
-  const final = r.finalChecks || [];
-  $('stepsList').innerHTML = `
-    ${r.fatalError ? `<div class="run-block">${errorsHtml([r.fatalError])}</div>` : ''}
-    ${steps.map((s, i) => {
-      const checks = s.checks || [];
-      return `
-      <div class="step" data-i="${i}">
-        <button type="button" class="step-row" title="${escapeHtml(s.name)}">
-          <span class="mono">${pad2(i + 1)}</span>
-          <span class="name clip">${escapeHtml(s.name)}</span>
-          <span class="mono">${secs(s.durationMs)}</span>
-          <span class="mono">${checks.filter((c) => c.passed).length}/${checks.length}</span>
-          <span class="dot ${status(s.passed)}" role="img" aria-label="${s.passed ? 'Passed' : 'Failed'}"></span>
-        </button>
-        <div class="step-body"><div><div class="step-inner">${stepBodyHtml(s)}</div></div></div>
-      </div>`;
-    }).join('')}
-    ${final.length ? `<div class="run-block block"><div class="label">Final checks</div>${checksHtml(final)}</div>` : ''}
-    ${!steps.length && !r.fatalError ? '<div class="empty">This run has no recorded steps.</div>' : ''}`;
+function renderFilmstrip(r, steps) {
+  $('film').innerHTML = steps.map((s, i) => `
+    <button type="button" class="thumb ${i === stepIdx ? 'active' : ''}" data-step="${i}" title="${escapeHtml(s.name)}">
+      ${s.screenshot ? `<img src="${escapeHtml(shotUrl(r, s))}" alt="" draggable="false" />` : ''}
+      <span class="dot ${s.passed ? 'pass' : 'fail'}"></span>
+      <span class="thumb-scrim">
+        <span class="thumb-idx">${pad2(i + 1)}</span>
+        <span class="thumb-fps">${num(s.telemetry?.fps)}</span>
+      </span>
+    </button>`).join('');
 }
 
-/* ---------- FPS sparkline ---------- */
-function renderChart(steps) {
-  const W = 240, H = 36, L = 4, R = 20, T = 4, B = 4;
-  const vals = steps.map((s) => (isNum(s.telemetry?.fps) ? s.telemetry.fps : null));
-  const max = Math.max(66, ...vals.filter(isNum));
-  const x = (i) => (vals.length < 2 ? (L + W - R) / 2 : L + (i / (vals.length - 1)) * (W - L - R));
-  const y = (v) => H - B - (v / max) * (H - T - B);
-  let d = '';
-  vals.forEach((v, i) => {
-    if (v !== null) d += `${i > 0 && vals[i - 1] !== null ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
-  });
-  const refs = [30, 60].map((v) => `
-    <line class="ref" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" />
-    <text x="${W - R + 5}" y="${y(v) + 3}">${v}</text>`).join('');
-  const cur = vals[stepIdx];
-  $('fpsChart').innerHTML = `${refs}
-    ${vals.length ? `<line class="head" x1="${x(stepIdx)}" x2="${x(stepIdx)}" y1="0" y2="${H}" />` : ''}
-    <path class="trace" d="${d}" />
-    ${vals.map((v, i) => (v === null || i === stepIdx ? '' : `<circle class="pt" cx="${x(i)}" cy="${y(v)}" r="1.5" />`)).join('')}
-    ${isNum(cur) ? `<circle class="head-dot" cx="${x(stepIdx)}" cy="${y(cur)}" r="3" />` : ''}`;
+function elapsedUpTo(steps, idx) {
+  let acc = 0;
+  for (let i = 0; i <= idx && i < steps.length; i++) acc += steps[i].durationMs || 0;
+  return acc;
 }
 
-/* ---------- Stage ---------- */
-function showMessage(html) {
-  $('frameImg').hidden = true;
-  $('frameImg').removeAttribute('src');
-  $('stageMsg').innerHTML = html;
-  $('stageMsg').hidden = false;
+function totalStepsMs(steps) {
+  return steps.reduce((a, s) => a + (s.durationMs || 0), 0);
 }
 
 function showStep(i) {
   const steps = stepsOf(activeRun);
-  if (!steps.length) return;
-  stepIdx = clamp(i, steps.length - 1);
+  if (!steps.length) {
+    $('stageIdx').textContent = '00/00';
+    $('stageName').textContent = 'No steps recorded';
+    $('stageChips').innerHTML = '';
+    $('stageVitals').innerHTML = '--';
+    $('timecode').innerHTML = '<b>0.0s</b> / 0.0s';
+    renderViewport();
+    measureAndDrawChart();
+    return;
+  }
+  stepIdx = clamp(Math.trunc(i), 0, steps.length - 1);
+  zoomed = false;
   const s = steps[stepIdx];
   const t = s.telemetry || {};
 
-  $('scrubber').value = stepIdx;
-  $('scrubber').style.setProperty('--p', `${steps.length > 1 ? (stepIdx / (steps.length - 1)) * 100 : 0}%`);
-  $('stepLabel').textContent = `${stepIdx + 1}/${steps.length}`;
   $('prevBtn').disabled = stepIdx === 0;
   $('nextBtn').disabled = stepIdx === steps.length - 1;
-  $('stageIdx').textContent = `STEP ${pad2(stepIdx + 1)}/${pad2(steps.length)}`;
+  $('stageIdx').textContent = `${pad2(stepIdx + 1)}/${pad2(steps.length)}`;
   $('stageName').textContent = s.name;
-  $('stageStats').textContent = `${num(t.fps)} FPS · p95 ${num(t.p95FrameMs, ' ms')} · ${num(t.heapMB, ' MB')}`;
-  $('kHeap').textContent = num(t.heapMB, ' MB');
+  $('stageName').title = s.name;
+  $('stageChips').innerHTML = renderKeycaps(s.action, 2);
 
-  if (s.screenshot) {
-    const img = $('frameImg');
-    img.alt = `Frame captured at step ${stepIdx + 1}: ${s.name}`;
-    img.src = shotUrl(activeRun, s);
-    img.hidden = false;
-    $('stageMsg').hidden = true;
-  } else {
-    showMessage('No frame was captured for this step.');
+  const cached = diffCache.get(`${activeRun.id}:${stepIdx}`);
+  const dText = stepIdx === 0 ? 'Δ —' : (cached ? `Δ ${cached.deltaPct.toFixed(1)}%` : 'Δ …');
+  const dHot = cached && cached.deltaPct >= 15 ? ' hot' : '';
+  $('stageVitals').innerHTML = `
+    <b style="color:${fpsColor(t.fps)}">${num(t.fps)} FPS</b>
+    <span class="sep">·</span><span>p95 <b>${num(t.p95FrameMs, 'ms')}</b></span>
+    <span class="sep">·</span><span><b>${num(t.heapMB, ' MB')}</b></span>
+    <span class="delta-pill${dHot}" id="stageDelta">${dText}</span>`;
+
+  const elMs = elapsedUpTo(steps, stepIdx);
+  const totMs = Math.max(elMs, totalStepsMs(steps), activeRun.durationMs || 0);
+  $('timecode').innerHTML = `<b>${secs(elMs)}</b> / ${secs(totMs)}`;
+
+  [...$('film').querySelectorAll('.thumb')].forEach((b) => {
+    const on = Number(b.dataset.step) === stepIdx;
+    b.classList.toggle('active', on);
+  });
+  const activeThumb = $('film').children[stepIdx];
+  if (activeThumb) activeThumb.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
+  renderViewport();
+  measureAndDrawChart();
+  if (activeTab === 'trace') syncActiveTraceStep();
+  else if (activeTab === 'profiler') syncActiveProfilerRow();
+  updateDeltaDisplay(activeRun, stepIdx);
+}
+
+/* ── Viewport Rendering (Frame / Phone Bezel / Split / Diff) ── */
+function renderViewport() {
+  const vp = $('viewport');
+  const r = activeRun;
+  const steps = stepsOf(r);
+  if (!r || !steps.length) {
+    vp.innerHTML = `<div class="stage-msg">${r?.fatalError ? escapeHtml(r.fatalError) : 'No frames recorded.'}</div>`;
+    return;
+  }
+  const s = steps[stepIdx];
+  if (!s.screenshot) {
+    vp.innerHTML = '<div class="stage-msg">No screenshot captured for this step.</div>';
+    return;
   }
 
-  markActive($('film'), stepIdx);
-  markActive($('stepsList'), stepIdx);
-  renderChart(steps);
+  const p = r.profile || {};
+  const isMobile = Boolean(p.mobile);
+  const resLabel = isNum(p.width) && isNum(p.height) ? `${p.width}×${p.height}` : (p.name || '');
 
-  const film = $('film');
-  const thumb = film.children[stepIdx];
-  const left = thumb.offsetLeft - film.offsetLeft;
-  if (left < film.scrollLeft + 12) film.scrollLeft = left - 12;
-  else if (left + thumb.offsetWidth > film.scrollLeft + film.clientWidth - 12) film.scrollLeft = left + thumb.offsetWidth - film.clientWidth + 12;
+  if (viewMode === 'split') {
+    if (stepIdx <= 0 || !steps[stepIdx - 1]?.screenshot) {
+      vp.innerHTML = `<div class="stage-msg">No previous frame to compare.<br/><code>Step ${pad2(stepIdx + 1)} is the first frame — press → to compare with Step 02.</code></div>`;
+      return;
+    }
+    const prevUrl = shotUrl(r, steps[stepIdx - 1]);
+    const currUrl = shotUrl(r, s);
+    const cached = diffCache.get(`${r.id}:${stepIdx}`);
+    vp.innerHTML = `
+      <div class="monitor-wrap">
+        <div class="stage-box split-box" id="splitBox" style="--split:${splitPct}%">
+          <img class="split-curr" src="${escapeHtml(currUrl)}" alt="Current step" draggable="false" />
+          <img class="split-prev" id="splitPrev" src="${escapeHtml(prevUrl)}" alt="Previous step" draggable="false" style="clip-path:inset(0 ${100 - splitPct}% 0 0)" />
+          <div class="split-line" id="splitLine"></div>
+          <div class="split-handle" id="splitHandle" aria-label="Drag to compare">
+            <svg viewBox="0 0 16 16"><path d="M6 3L1.5 8 6 13zM10 3l4.5 5-4.5 5z"/></svg>
+          </div>
+          <div class="split-overlay" id="splitOverlay"></div>
+          <span class="reg-tick tl"></span><span class="reg-tick tr"></span>
+          <span class="reg-tick bl"></span><span class="reg-tick br"></span>
+        </div>
+        <span class="split-tag l">PREV · ${pad2(stepIdx)}</span>
+        <span class="split-tag r">CURR · ${pad2(stepIdx + 1)}</span>
+        <span class="matte-stamp bc" id="splitDeltaTxt">${cached ? `Δ ${cached.deltaPct.toFixed(1)}% pixels changed` : 'Computing pixel delta…'}</span>
+      </div>`;
+    wireSplitDrag();
+    return;
+  }
 
-  // Wait for the expand transition so the measured height is final.
+  if (viewMode === 'diff') {
+    if (stepIdx <= 0 || !steps[stepIdx - 1]?.screenshot) {
+      vp.innerHTML = `<div class="stage-msg">No previous frame to diff.<br/><code>Select Step 02 or later to inspect pixel changes.</code></div>`;
+      return;
+    }
+    const cached = diffCache.get(`${r.id}:${stepIdx}`);
+    const content = `<img id="diffImg" class="diff-canvas" ${cached ? `src="${cached.dataUrl}"` : 'hidden'} alt="Pixel delta heatmap" draggable="false" />`;
+    vp.innerHTML = `
+      <div class="monitor-wrap">
+        <div class="stage-box">
+          ${content}
+          <span class="reg-tick tl"></span><span class="reg-tick tr"></span>
+          <span class="reg-tick bl"></span><span class="reg-tick br"></span>
+        </div>
+        <span class="matte-stamp tl">DIFF · ${pad2(stepIdx)} → ${pad2(stepIdx + 1)}</span>
+        <span class="matte-stamp br"><span id="diffDeltaTxt">${cached ? `${cached.deltaPct.toFixed(1)}% changed` : 'Analyzing…'}</span><i class="diff-swatch"></i></span>
+      </div>`;
+    if (!cached) updateDeltaDisplay(r, stepIdx);
+    return;
+  }
+
+  // Frame mode
+  const url = shotUrl(r, s);
+  if (isMobile) {
+    const hwParts = [];
+    hwParts.push(p.name === 'potato' ? 'POTATO DEVICE' : (p.label || 'MOBILE').toUpperCase());
+    if (resLabel) hwParts.push(resLabel);
+    if (p.cpuThrottle > 1) hwParts.push(`${p.cpuThrottle}× CPU`);
+    if (p.network?.latency) hwParts.push(`3G ${p.network.latency}ms`);
+    vp.innerHTML = `
+      <div class="device-wrap">
+        <div class="phone-bezel">
+          <div class="phone-btn"></div>
+          <div class="phone-cam"></div>
+          <div class="phone-speaker"></div>
+          <div class="phone-home"></div>
+          <div class="phone-screen">
+            <img src="${escapeHtml(url)}" alt="Step ${stepIdx + 1}: ${escapeHtml(s.name)}" draggable="false" />
+          </div>
+        </div>
+        <div class="device-label"><i>●</i>${escapeHtml(hwParts.join(' · '))}</div>
+      </div>`;
+    return;
+  }
+
+  vp.innerHTML = `
+    <div class="monitor-wrap">
+      <div class="stage-box zoomable${zoomed ? ' zoomed' : ''}" id="stageBox" title="Click or press Z to toggle 2× zoom">
+        <img id="frameImg" src="${escapeHtml(url)}" alt="Step ${stepIdx + 1}: ${escapeHtml(s.name)}" draggable="false" />
+        <span class="reg-tick tl"></span><span class="reg-tick tr"></span>
+        <span class="reg-tick bl"></span><span class="reg-tick br"></span>
+        ${zoomed ? '<span class="zoom-badge">2× ZOOM</span>' : ''}
+      </div>
+      <span class="matte-stamp tr">${escapeHtml(resLabel)}${p.cpuThrottle > 1 ? ` · ${p.cpuThrottle}× CPU` : ''}</span>
+    </div>`;
+  wireZoom();
+}
+
+function wireZoom() {
+  const box = $('stageBox');
+  if (!box) return;
+  box.addEventListener('click', (e) => {
+    const r = box.getBoundingClientRect();
+    box.style.setProperty('--zx', `${clamp(((e.clientX - r.left) / r.width) * 100, 0, 100)}%`);
+    box.style.setProperty('--zy', `${clamp(((e.clientY - r.top) / r.height) * 100, 0, 100)}%`);
+    zoomed = !zoomed;
+    box.classList.toggle('zoomed', zoomed);
+    const oldBadge = box.querySelector('.zoom-badge');
+    if (zoomed && !oldBadge) {
+      const b = document.createElement('span'); b.className = 'zoom-badge'; b.textContent = '2× ZOOM'; box.appendChild(b);
+    } else if (!zoomed && oldBadge) oldBadge.remove();
+  });
+  box.addEventListener('mousemove', (e) => {
+    if (!zoomed) return;
+    const r = box.getBoundingClientRect();
+    box.style.setProperty('--zx', `${clamp(((e.clientX - r.left) / r.width) * 100, 0, 100)}%`);
+    box.style.setProperty('--zy', `${clamp(((e.clientY - r.top) / r.height) * 100, 0, 100)}%`);
+  });
+}
+
+function wireSplitDrag() {
+  const overlay = $('splitOverlay');
+  const box = $('splitBox');
+  if (!overlay || !box) return;
+  const setFromX = (clientX) => {
+    const r = box.getBoundingClientRect();
+    splitPct = clamp(((clientX - r.left) / Math.max(1, r.width)) * 100, 2, 98);
+    box.style.setProperty('--split', `${splitPct}%`);
+    const prev = $('splitPrev');
+    if (prev) prev.style.clipPath = `inset(0 ${100 - splitPct}% 0 0)`;
+  };
+  let dragging = false;
+  overlay.addEventListener('pointerdown', (e) => { dragging = true; overlay.setPointerCapture(e.pointerId); setFromX(e.clientX); });
+  overlay.addEventListener('pointermove', (e) => { if (dragging) setFromX(e.clientX); });
+  overlay.addEventListener('pointerup', () => { dragging = false; });
+  overlay.addEventListener('pointercancel', () => { dragging = false; });
+}
+
+/* ── Full-Width Dual-Metric SVG Chart (FPS Line + P95 Frame-Budget Bars) ── */
+function measureAndDrawChart() {
+  const wrap = $('profilerWrap');
+  if (wrap) {
+    const w = Math.floor(wrap.clientWidth - 12);
+    if (w > 120) chartWidth = w;
+  }
+  drawChart();
+}
+
+function drawChart() {
+  const svg = $('fpsChart');
+  const steps = stepsOf(activeRun);
+  const W = chartWidth, H = 44, L = 12, R = 32, T = 11, B = 6;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  if (!steps.length) { svg.innerHTML = ''; return; }
+
+  const fpsVals = steps.map((s) => (isNum(s.telemetry?.fps) ? s.telemetry.fps : 0));
+  const p95Vals = steps.map((s) => (isNum(s.telemetry?.p95FrameMs) ? s.telemetry.p95FrameMs : 0));
+  const maxFps = Math.max(66, ...fpsVals);
+  const innerW = Math.max(20, W - L - R);
+  const x = (i) => (steps.length < 2 ? L + innerW / 2 : L + (i / (steps.length - 1)) * innerW);
+  const y = (v) => H - B - (v / maxFps) * (H - T - B);
+
+  const refs = `
+    <line class="ref60" x1="${L}" x2="${W - R}" y1="${y(60).toFixed(1)}" y2="${y(60).toFixed(1)}" />
+    <text class="ref-lbl" x="${W - R + 7}" y="${(y(60) + 3).toFixed(1)}">60</text>
+    <line class="ref30" x1="${L}" x2="${W - R}" y1="${y(30).toFixed(1)}" y2="${y(30).toFixed(1)}" />
+    <text class="ref-lbl" x="${W - R + 7}" y="${(y(30) + 3).toFixed(1)}">30</text>`;
+
+  // Subtle P95 frame-time spike bars rising from baseline
+  const barW = Math.min(12, Math.max(4, innerW / Math.max(8, steps.length * 3)));
+  const bars = p95Vals.map((p95, i) => {
+    const bh = clamp((p95 / 60) * (H - T - B), 2, H - T - B);
+    const cls = p95 > 33.5 ? 'p95-bad' : p95 > 17.5 ? 'p95-warn' : 'p95-ok';
+    return `<rect class="${cls}" x="${(x(i) - barW / 2).toFixed(1)}" y="${(H - B - bh).toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1"><title>Step ${i + 1}: p95 ${p95} ms</title></rect>`;
+  }).join('');
+
+  const pts = fpsVals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+  const d = pts.map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt}`).join('');
+  const area = `M${x(0).toFixed(1)},${H - B} L${pts.join(' L')} L${x(steps.length - 1).toFixed(1)},${H - B} Z`;
+
+  const dots = fpsVals.map((v, i) => i === stepIdx ? '' :
+    `<circle class="pt ${steps[i].passed ? '' : 'fail'}" data-step="${i}" cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.8"><title>Step ${i + 1}: ${v} FPS</title></circle>`
+  ).join('');
+
+  const ax = x(stepIdx);
+  const ay = y(fpsVals[stepIdx] ?? 0);
+  const labelText = `${fpsVals[stepIdx] ?? 0}`;
+  const pillW = Math.max(28, labelText.length * 5.8 + 8);
+  const pillX = clamp(ax - pillW / 2, 1, W - R - pillW - 1);
+
+  svg.innerHTML = `${refs}${bars}
+    <path class="area" d="${area}" />
+    <path class="trace" d="${d}" />
+    <line class="needle" x1="${ax.toFixed(1)}" x2="${ax.toFixed(1)}" y1="11" y2="${H - B}" />
+    ${dots}
+    <circle class="head-dot" cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="3.5" />
+    <rect class="pill-bg" x="${pillX.toFixed(1)}" y="0" width="${pillW.toFixed(1)}" height="11" rx="2" />
+    <text class="pill-txt" x="${(pillX + pillW / 2).toFixed(1)}" y="8.2" text-anchor="middle">${escapeHtml(labelText)}</text>`;
+}
+
+/* ── Right Inspector Tabs: Trace | Profiler | Matrix ── */
+function renderInspector() {
+  const body = $('inspectorBody');
+  if (!activeRun) { body.innerHTML = ''; return; }
+  if (activeTab === 'profiler') renderProfilerTab(body);
+  else if (activeTab === 'matrix') renderMatrixTab(body);
+  else renderTraceTab(body);
+}
+
+const checksHtml = (checks) => checks.map((c) => `
+  <div class="chk"><span class="${c.passed ? 'ok' : 'no'}">${c.passed ? '✓' : '✗'}</span><div>
+    <div>${escapeHtml(c.label)}</div><div class="detail mono">${escapeHtml(c.detail)}</div>
+  </div></div>`).join('');
+
+const errorsHtml = (errs) => `<div class="err">${errs.map((e) => `<p>${escapeHtml(asText(e))}</p>`).join('')}</div>`;
+
+function stepDetailHtml(s, idx) {
+  const t = s.telemetry || {};
+  const checks = s.checks || [];
+  const hud = Object.entries(t.hud || {});
+  const errs = [...(s.error ? [s.error] : []), ...(t.consoleErrors || []), ...(t.pageErrors || [])];
+  const p95 = isNum(t.p95FrameMs) ? t.p95FrameMs : 0;
+  const budgetPct = clamp((p95 / 50) * 100, 2, 100);
+  const cached = diffCache.get(`${activeRun.id}:${idx}`);
+
+  const cells = [
+    ['FPS', num(t.fps)],
+    ['P95', num(t.p95FrameMs, ' ms')],
+    ['Avg ms', num(t.avgFrameMs, ' ms')],
+    ['Dropped', num(t.droppedFrames)],
+    ['Heap', num(t.heapMB, ' MB')],
+    ['PNG', isNum(t.pngBytes) ? `${Math.round(t.pngBytes / 1024)} KB` : '--'],
+    ['Pixel Δ', idx === 0 ? '—' : (cached ? `${cached.deltaPct.toFixed(1)}%` : '…'), idx],
+    ['Hash', t.frameHash ? String(t.frameHash).slice(0, 8) : '--'],
+  ];
+
+  return `
+    ${renderKeycaps(s.action)}
+    ${errs.length ? errorsHtml(errs) : ''}
+    ${checks.length ? `<div>${checksHtml(checks)}</div>` : ''}
+    <div class="vitals-card">
+      <div class="budget-bar">
+        <div class="budget-top"><span>Frame budget</span><b style="color:${p95Color(t.p95FrameMs)}">${num(t.p95FrameMs, ' ms')} p95</b></div>
+        <div class="budget-track">
+          <div class="budget-fill" style="width:${budgetPct.toFixed(1)}%;background:${p95Color(t.p95FrameMs)}"></div>
+          <div class="budget-mark" style="left:33.3%" title="16.7ms (60 FPS)"></div>
+          <div class="budget-mark" style="left:66.7%" title="33.3ms (30 FPS)"></div>
+        </div>
+      </div>
+      <div class="grid2 mono">
+        ${cells.map(([k, v, dIdx]) => `<div><span>${k}</span><span${dIdx !== undefined ? ` data-vital-delta="${dIdx}"` : ''}>${escapeHtml(v)}</span></div>`).join('')}
+      </div>
+    </div>
+    ${hud.length ? `<div class="block"><div class="label">HUD Snapshot</div><dl class="kv">${hud.map(([k, v]) => `<dt>${escapeHtml(humanHudKey(k))}</dt><dd>${escapeHtml(asText(v))}</dd>`).join('')}</dl></div>` : ''}
+    ${t.gameState != null ? `<div class="block"><div class="label">Game State</div><pre class="json">${escapeHtml(JSON.stringify(t.gameState, null, 2))}</pre></div>` : ''}`;
+}
+
+function renderTraceTab(el) {
+  const r = activeRun;
+  const steps = stepsOf(r);
+  const finals = r.finalChecks || [];
+  el.innerHTML = `
+    ${r.fatalError ? `<div class="run-block">${errorsHtml([r.fatalError])}</div>` : ''}
+    ${steps.map((s, i) => {
+      const checks = s.checks || [];
+      const okCount = checks.filter((c) => c.passed).length;
+      return `
+        <div class="step ${i === stepIdx ? 'active' : ''}" data-step="${i}">
+          <button type="button" class="step-row" data-pick="${i}" title="${escapeHtml(s.name)}">
+            <span class="step-node ${s.passed ? '' : 'fail'}">${pad2(i + 1)}</span>
+            <span class="name clip">${escapeHtml(s.name)}</span>
+            <span class="dur mono">${secs(s.durationMs)}</span>
+            <span class="ratio mono">${okCount}/${checks.length}<i class="dot ${s.passed ? 'pass' : 'fail'}"></i></span>
+          </button>
+          <div class="step-body"><div><div class="step-inner">${stepDetailHtml(s, i)}</div></div></div>
+        </div>`;
+    }).join('')}
+    ${finals.length ? `<div class="run-block block"><div class="label">Final Checks</div>${checksHtml(finals)}</div>` : ''}
+    ${!steps.length && !r.fatalError ? '<div class="empty">No steps recorded in this run.</div>' : ''}`;
+}
+
+function syncActiveTraceStep() {
+  const list = $('inspectorBody');
+  [...list.querySelectorAll('.step')].forEach((el) => el.classList.toggle('active', Number(el.dataset.step) === stepIdx));
   clearTimeout(revealTimer);
-  revealTimer = setTimeout(revealStep, 190);
+  revealTimer = setTimeout(() => {
+    const el = list.querySelector('.step.active');
+    if (!el) return;
+    const box = list.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.top < box.top || r.height > box.height) list.scrollTop += r.top - box.top;
+    else if (r.bottom > box.bottom) list.scrollTop += r.bottom - box.bottom;
+  }, 160);
 }
 
-function revealStep() {
-  const list = $('stepsList');
-  const el = list.querySelector('.step.active');
-  if (!el) return;
-  const box = list.getBoundingClientRect();
-  const r = el.getBoundingClientRect();
-  if (r.top < box.top || r.height > box.height) list.scrollTop += r.top - box.top;
-  else if (r.bottom > box.bottom) list.scrollTop += r.bottom - box.bottom;
+function renderProfilerTab(el) {
+  const r = activeRun;
+  const steps = stepsOf(r);
+  const p = r.profile || {};
+  const allErrs = [];
+  if (r.fatalError) allErrs.push(`FATAL: ${r.fatalError}`);
+  steps.forEach((s, i) => {
+    if (s.error) allErrs.push(`Step ${i + 1}: ${s.error}`);
+    (s.telemetry?.consoleErrors || []).forEach((e) => allErrs.push(`Step ${i + 1} console: ${asText(e)}`));
+    (s.telemetry?.pageErrors || []).forEach((e) => allErrs.push(`Step ${i + 1} page: ${asText(e)}`));
+  });
+
+  const rows = steps.map((s, i) => {
+    const t = s.telemetry || {};
+    const bw = clamp(((t.p95FrameMs || 0) / 50) * 100, 3, 100);
+    return `
+      <tr class="${i === stepIdx ? 'active' : ''}" data-step="${i}">
+        <td class="hi">${pad2(i + 1)}</td>
+        <td class="hi" style="color:${fpsColor(t.fps)}">${num(t.fps)}</td>
+        <td>${num(t.p95FrameMs)}<span class="mini-bar"><i style="width:${bw.toFixed(0)}%;background:${p95Color(t.p95FrameMs)}"></i></span></td>
+        <td>${num(t.maxFrameMs)}</td>
+        <td>${num(t.droppedFrames)}</td>
+        <td>${num(t.heapMB)}</td>
+        <td>${isNum(t.pngBytes) ? Math.round(t.pngBytes / 1024) : '--'}</td>
+      </tr>`;
+  }).join('');
+
+  el.innerHTML = `
+    <table class="prof-table">
+      <thead><tr><th>#</th><th>FPS</th><th>P95</th><th>Max</th><th>Drp</th><th>MB</th><th>KB</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="prof-sec block">
+      <div class="label">Run Environment</div>
+      <dl class="kv">
+        <dt>Profile</dt><dd>${escapeHtml(p.label || p.name || '--')}</dd>
+        <dt>Viewport</dt><dd>${num(p.width)}×${num(p.height)}${p.touch ? ' · touch' : ''}</dd>
+        <dt>CPU</dt><dd>${p.cpuThrottle > 1 ? `${p.cpuThrottle}× throttle` : '1× native'}</dd>
+        <dt>Network</dt><dd>${p.network?.latency ? `3G · ${p.network.latency}ms RTT` : 'Unthrottled'}</dd>
+        <dt>Duration</dt><dd>${secs(r.durationMs)}</dd>
+        <dt>Target</dt><dd>${escapeHtml(r.targetUrl || '--')}</dd>
+      </dl>
+    </div>
+    ${r.finalChecks?.length ? `<div class="prof-sec block"><div class="label">Final Checks</div>${checksHtml(r.finalChecks)}</div>` : ''}
+    <div class="prof-sec block">
+      <div class="label">Error Log</div>
+      ${allErrs.length ? errorsHtml(allErrs) : '<div class="prof-ok"><i class="dot pass"></i>0 console, page, or WebGL errors</div>'}
+    </div>`;
 }
 
-/* ---------- Transport ---------- */
+function syncActiveProfilerRow() {
+  [...$('inspectorBody').querySelectorAll('tbody tr')].forEach((tr) => {
+    tr.classList.toggle('active', Number(tr.dataset.step) === stepIdx);
+  });
+}
+
+function renderMatrixTab(el) {
+  const maxScale = Math.max(66, ...runs.map((x) => x.summary?.avgFps || 0));
+  el.innerHTML = `
+    <div class="matrix-wrap">
+      ${runs.map((r, i) => {
+        const s = r.summary || {};
+        const pct = clamp(((s.avgFps || 0) / maxScale) * 100, 0, 100);
+        return `
+          <button type="button" class="mx-card ${i === activeRunIdx ? 'active' : ''}" data-run="${i}">
+            <div class="mx-top">
+              <span class="mx-name clip"><i class="dot ${r.passed ? 'pass' : 'fail'}"></i><span class="clip">${escapeHtml(r.name)}</span></span>
+              <span class="mx-tag">${escapeHtml(shortTag(r))}</span>
+            </div>
+            <div class="mx-stats">
+              <div><span>Avg</span><b style="color:${fpsColor(s.avgFps)}">${num(s.avgFps)}</b></div>
+              <div><span>Min</span><b>${num(s.minFps)}</b></div>
+              <div><span>P95</span><b>${num(s.maxP95Ms)}ms</b></div>
+              <div><span>Steps</span><b>${s.passedSteps ?? 0}/${s.steps ?? 0}</b></div>
+            </div>
+            <div class="mx-bar"><i style="width:${pct.toFixed(1)}%;background:${fpsColor(s.avgFps)}"></i></div>
+          </button>`;
+      }).join('')}
+      <button type="button" class="report-btn" id="mxCopyBtn">
+        <span id="mxCopyLabel">Copy Markdown Report</span>
+      </button>
+    </div>`;
+  const btn = $('mxCopyBtn');
+  if (btn) btn.onclick = () => copyReport('mxCopyBtn', 'mxCopyLabel', 'Copy Markdown Report');
+}
+
+/* ── Playback Transport ── */
 function setPlaying(on) {
   clearInterval(playTimer);
-  playTimer = on ? setInterval(() => showStep((stepIdx + 1) % stepsOf(activeRun).length), PLAY_MS) : null;
+  const interval = Math.round(900 / SPEEDS[speedIdx]);
+  playTimer = on ? setInterval(() => showStep((stepIdx + 1) % stepsOf(activeRun).length), interval) : null;
   $('playBtn').classList.toggle('playing', on);
   $('playBtn').setAttribute('aria-label', on ? 'Pause' : 'Play');
 }
@@ -653,32 +1752,71 @@ const stopPlay = () => setPlaying(false);
 const togglePlay = () => { if (stepsOf(activeRun).length) setPlaying(!playTimer); };
 const goTo = (i) => { stopPlay(); showStep(i); };
 
-const onPick = (container, fn) => container.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-i]');
-  if (el) fn(Number(el.dataset.i));
+/* ── Events ── */
+$('runList').addEventListener('click', (e) => { const b = e.target.closest('[data-run]'); if (b) selectRun(Number(b.dataset.run)); });
+$('benchList').addEventListener('click', (e) => { const b = e.target.closest('[data-run]'); if (b) selectRun(Number(b.dataset.run)); });
+$('film').addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (b) goTo(Number(b.dataset.step)); });
+$('fpsChart').addEventListener('click', (e) => { const b = e.target.closest('[data-step]'); if (b) goTo(Number(b.dataset.step)); });
+$('inspectorBody').addEventListener('click', (e) => {
+  const stepPick = e.target.closest('[data-pick]');
+  if (stepPick) { goTo(Number(stepPick.dataset.pick)); return; }
+  const tr = e.target.closest('tbody tr[data-step]');
+  if (tr) { goTo(Number(tr.dataset.step)); return; }
+  const runCard = e.target.closest('.mx-card[data-run]');
+  if (runCard) selectRun(Number(runCard.dataset.run));
 });
-onPick($('runList'), (i) => selectRun(i));
-onPick($('film'), goTo);
-$('stepsList').addEventListener('click', (e) => {
-  const row = e.target.closest('.step-row');
-  if (row) goTo(Number(row.parentElement.dataset.i));
-});
+
+document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => setView(b.dataset.view); });
+document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
 $('prevBtn').onclick = () => goTo(stepIdx - 1);
 $('nextBtn').onclick = () => goTo(stepIdx + 1);
 $('playBtn').onclick = togglePlay;
-$('scrubber').oninput = (e) => goTo(Number(e.target.value));
+$('speedBtn').onclick = () => {
+  speedIdx = (speedIdx + 1) % SPEEDS.length;
+  $('speedBtn').textContent = `${SPEEDS[speedIdx]}×`;
+  if (playTimer) setPlaying(true);
+};
+$('toggleLeftBtn').onclick = () => toggleRail('left');
+$('toggleRightBtn').onclick = () => toggleRail('right');
+$('copyBtn').onclick = () => copyReport('copyBtn', 'copyLabel', 'Report');
 $('themeBtn').onclick = toggleTheme;
-$('frameImg').onerror = () => { if ($('frameImg').hasAttribute('src')) showMessage('This frame could not be loaded.'); };
+$('keysBtn').onclick = () => { $('keysModal').hidden = false; };
+$('closeModalBtn').onclick = () => { $('keysModal').hidden = true; };
+$('keysModal').addEventListener('click', (e) => { if (e.target === $('keysModal')) $('keysModal').hidden = true; });
 
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(stepIdx - 1); }
-  else if (e.key === 'ArrowRight') { e.preventDefault(); goTo(stepIdx + 1); }
+  const k = e.key;
+  if (k === 'Escape') {
+    if (!$('keysModal').hidden) $('keysModal').hidden = true;
+    else if (zoomed) { zoomed = false; renderViewport(); }
+    return;
+  }
+  if (k === '?') { e.preventDefault(); $('keysModal').hidden = !$('keysModal').hidden; return; }
+  if (!$('keysModal').hidden) return;
+  if (k === 'ArrowLeft') { e.preventDefault(); goTo(stepIdx - 1); }
+  else if (k === 'ArrowRight') { e.preventDefault(); goTo(stepIdx + 1); }
+  else if (k === 'Home') { e.preventDefault(); goTo(0); }
+  else if (k === 'End') { e.preventDefault(); goTo(stepsOf(activeRun).length - 1); }
   else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) togglePlay(); }
-  else if (e.key.toLowerCase() === 'l' && !e.repeat) toggleTheme();
+  else if (k === '1') setView('frame');
+  else if (k === '2') setView('split');
+  else if (k === '3') setView('diff');
+  else if (k === '[') toggleRail('left');
+  else if (k === ']') toggleRail('right');
+  else if (k.toLowerCase() === 'l' && !e.repeat) toggleTheme();
+  else if (k.toLowerCase() === 'c' && !e.repeat) copyReport('copyBtn', 'copyLabel', 'Report');
+  else if (k.toLowerCase() === 'z' && !e.repeat && viewMode === 'frame' && !activeRun?.profile?.mobile) {
+    zoomed = !zoomed; renderViewport();
+  }
 });
-// Space always means play/pause, so stop it from also clicking a focused button (Enter still does).
 document.addEventListener('keyup', (e) => { if (e.code === 'Space') e.preventDefault(); });
+
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => measureAndDrawChart()).observe($('profilerWrap'));
+} else {
+  window.addEventListener('resize', measureAndDrawChart);
+}
 
 setTheme(document.documentElement.dataset.theme);
 loadRuns();
