@@ -1,4 +1,4 @@
-# <img src="docs/logo.svg" width="28" height="28" alt="ATHENA" align="absmiddle" /> ATHENA (`v0.2.0`)
+# <img src="docs/logo.svg" width="28" height="28" alt="ATHENA" align="absmiddle" /> ATHENA (`v0.3.0`)
 
 **Autonomous multimodal game playtester, potato-phone profiler, replay console & MCP server** — inspired by [Google ARTEMIS](https://github.com/google/artemis), built for games.
 
@@ -27,6 +27,22 @@ Real multi-screen audit captures from **Kampoeng Foetsal** ([mabarr.id](https://
 ATHENA caught a `767 ms` main-thread hitch during team selection, `5.16 MB` total transfer (`audio 2.22 MB`, `binary 1.65 MB`, `script 895 KB`), and cramped `480×270` mobile HUD controls before a single line of game code was changed.
 
 ![Kampoeng Foetsal Diff Heatmap and Network/Bottleneck Profiler in ATHENA](docs/gallery_futsal_profiler.png)
+
+## Agent Audit Loop (CLI & MCP)
+
+Give any coding agent (Claude Code, Codex, Antigravity, Cursor) a tight **Audit → Fix → Compare** loop:
+
+1. Run **`athena audit`** (or MCP **`game_audit`**) across multiple screen profiles — ATHENA writes **`report.json`** + **`report.md`** with prioritized issues, concrete `Fix:` hints, top heavy assets, and key screenshots.
+2. The coding agent reads the report (and inspects the screenshots natively via MCP `image` blocks) and fixes the game.
+3. Re-run **`athena audit`** and call **`athena compare`** (or MCP **`game_compare`**) to verify **Before → After** improvements and catch any FPS, P95, freeze, or bundle-size regressions.
+
+```sh
+node bin/athena.mjs audit examples/golden-duel.json --dir ../golden-duel --profiles desktop,potato --out runs_before
+# ... agent fixes HUD / freeze spikes / asset sizes ...
+node bin/athena.mjs audit examples/golden-duel.json --dir ../golden-duel --profiles desktop,potato --out runs_after
+node bin/athena.mjs compare runs_before runs_after --out compare.md
+node bin/athena.mjs report runs_before --title "Baseline Audit"
+```
 
 ## Quick Start
 
@@ -68,7 +84,7 @@ Add ATHENA to your MCP config so AI coding agents can launch, play, inspect, and
 }
 ```
 
-### Exposed MCP Tools (`8`)
+### Exposed MCP Tools (`11`)
 
 - `game_launch` — Boot a local folder (`dir`) or URL with any built-in screen profile (`desktop`, `desktop-fhd`, `tablet`, `mobile`, `mobile-landscape`, `iphone-se`, `android-mid`, `potato`, `potato-portrait`) or custom `size` (`WxH`) and return the first screenshot + telemetry.
 - `game_observe` — Capture a fresh screenshot (`image` block) + FPS, p95 frame time, dropped frames, JS heap, HUD text, errors & `__ATHENA_STATE__()`.
@@ -76,7 +92,10 @@ Add ATHENA to your MCP config so AI coding agents can launch, play, inspect, and
 - `game_assert` — Evaluate `no_errors`, `canvas_present`, `non_blank`, `canvas_changed`, `fps_min`, `p95_max`, `hud_contains`, `hud_not_contains`, `state_eq`, `state_lt`, `state_gt`, `max_transfer_kb`, `no_failed_requests`.
 - `game_playtest` — Execute a full `flash` or `pro` scenario JSON and save step screenshots + `run.json` to `runs/`.
 - `game_profile` — List hardware profiles or sample 2s of live frame timings.
-- `game_replay_info` — List recorded playtest runs and summaries.
+- `game_replay_info` — List recorded playtest runs in a runs directory and return their PASS/FAIL + FPS summaries.
+- `game_audit` — Run a multi-screen audit matrix (`desktop`, `potato`, etc.), write agent-ready `report.json` + `report.md` with prioritized fix hints, and return native key screenshots + the full report.
+- `game_report` — Build and write `report.json` + `report.md` from an existing `runs` directory (with optional key screenshots).
+- `game_compare` — Compare baseline vs candidate reports/runs and return structured Before → After deltas, improvements, and regressions.
 - `game_close` — Close active session(s) and clean up temp Chrome profiles.
 
 ## Scaling in the Cloud

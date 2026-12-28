@@ -7,6 +7,7 @@ import { resolveProfile, listProfiles } from '../src/profiles.mjs';
 import { mapKeySpec, evaluateAssertions } from '../src/session.mjs';
 import { createMcpHandler } from '../src/mcp.mjs';
 import { analyzeRun } from '../src/diagnostics.mjs';
+import { buildAuditReport, compareReports, renderAuditMarkdown, renderCompareMarkdown } from '../src/report.mjs';
 import { runScenario } from '../src/runner.mjs';
 
 test('profiles include screen presets and support WxH custom overrides', () => {
@@ -91,6 +92,61 @@ test('evaluateAssertions verifies error, fps, hud, canvas_changed, and state rul
   assert.equal(fail[0].passed, false);
 });
 
+test('buildAuditReport and compareReports produce agent-ready markdown and detect improvements/regressions', () => {
+  const baseRuns = [
+    {
+      id: 'run-desk',
+      name: 'Game Desktop',
+      _folder: 'run-desk',
+      profile: resolveProfile('desktop'),
+      passed: true,
+      durationMs: 12000,
+      summary: { steps: 3, passedSteps: 3, avgFps: 45, minFps: 30, maxP95Ms: 35, maxFrameMs: 900, transferKB: 4200, totalErrors: 0 },
+      network: {
+        totalRequests: 20,
+        failedRequests: 0,
+        totalTransferKB: 4200,
+        largestAssets: [{ urlPath: '/audio/komentator.ogg', type: 'audio', kb: 729, durationMs: 220 }],
+        slowestAssets: [],
+      },
+      diagnostics: [
+        { severity: 'critical', category: 'freeze', title: 'Main-thread hitch (900 ms)', detail: 'Step 2 hitch', metric: '900 ms' },
+        { severity: 'warn', category: 'network', title: 'Heavy initial transfer (4.10 MB)', detail: 'Too heavy', metric: '4.10 MB' },
+      ],
+      steps: [{ index: 0, name: 'Play', passed: true, screenshot: 'step_00.png', telemetry: { fps: 45, maxFrameMs: 900 } }],
+    },
+  ];
+  const report = buildAuditReport(baseRuns, { title: 'Test Audit' });
+  assert.equal(report.verdict, 'WARN');
+  assert.equal(report.issues.length, 2);
+  assert.ok(report.issues[0].suggestedFix.length > 10);
+  const md = renderAuditMarkdown(report);
+  assert.ok(md.includes('## Screen & Performance Matrix'));
+  assert.ok(md.includes('## Prioritized Fix Checklist'));
+  assert.ok(md.includes('komentator.ogg'));
+
+  const improved = buildAuditReport([{
+    ...baseRuns[0],
+    summary: { steps: 3, passedSteps: 3, avgFps: 58, minFps: 50, maxP95Ms: 16.8, maxFrameMs: 80, transferKB: 1800, totalErrors: 0 },
+    network: { totalRequests: 12, failedRequests: 0, totalTransferKB: 1800, largestAssets: [], slowestAssets: [] },
+    diagnostics: [],
+  }], { title: 'After Fix' });
+  const cmpGood = compareReports(report, improved);
+  assert.equal(cmpGood.verdict, 'IMPROVED');
+  assert.ok(cmpGood.improvements.length >= 3);
+  assert.equal(cmpGood.regressions.length, 0);
+  assert.ok(renderCompareMarkdown(cmpGood).includes('## Improvements'));
+
+  const regressed = buildAuditReport([{
+    ...baseRuns[0],
+    passed: false,
+    summary: { steps: 3, passedSteps: 2, avgFps: 28, minFps: 15, maxP95Ms: 55, maxFrameMs: 1300, transferKB: 5600, totalErrors: 1 },
+  }], { title: 'Bad Change' });
+  const cmpBad = compareReports(report, regressed);
+  assert.equal(cmpBad.verdict, 'REGRESSED');
+  assert.ok(cmpBad.regressions.length >= 3);
+});
+
 test('MCP handler supports initialize, tools/list, and safe errors', async () => {
   const mcp = createMcpHandler();
   const init = await mcp.handleMessage({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
@@ -102,6 +158,10 @@ test('MCP handler supports initialize, tools/list, and safe errors', async () =>
   assert.ok(names.includes('game_observe'));
   assert.ok(names.includes('game_act'));
   assert.ok(names.includes('game_playtest'));
+  assert.ok(names.includes('game_audit'));
+  assert.ok(names.includes('game_report'));
+  assert.ok(names.includes('game_compare'));
+  assert.equal(names.length, 11);
 
   const bad = await mcp.handleMessage({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'game_observe', arguments: {} } });
   assert.equal(bad.result.isError, true);

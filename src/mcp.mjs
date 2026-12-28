@@ -8,6 +8,7 @@ import { GameSession, evaluateAssertions } from './session.mjs';
 import { runScenario } from './runner.mjs';
 import { PROFILES } from './profiles.mjs';
 import { analyzeRun } from './diagnostics.mjs';
+import { buildAuditReport, compareReports, loadRuns, renderAuditMarkdown, renderCompareMarkdown, resolveReportInput, writeAuditReport } from './report.mjs';
 
 const PROTOCOL_VERSION = '2024-11-05';
 
@@ -119,6 +120,49 @@ const TOOLS = [
       type: 'object',
       properties: {
         runsDir: { type: 'string', default: 'runs' },
+      },
+    },
+  },
+  {
+    name: 'game_audit',
+    description: 'Run a multi-screen audit matrix (default: desktop + potato), write agent-ready report.json and report.md with prioritized fix suggestions, and return native key screenshots plus the full report.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scenarioPath: { type: 'string', description: 'Path to a scenario JSON file.' },
+        scenario: { type: 'object', description: 'Inline scenario object (alternative to scenarioPath).' },
+        dir: { type: 'string' },
+        url: { type: 'string' },
+        profiles: { type: 'array', items: { type: 'string', enum: Object.keys(PROFILES) }, default: ['desktop', 'potato'] },
+        runsDir: { type: 'string', default: 'runs' },
+        outDir: { type: 'string', description: 'Optional output directory for report.json + report.md (defaults to runsDir).' },
+        title: { type: 'string' },
+        includeScreenshots: { type: 'boolean', default: true },
+      },
+    },
+  },
+  {
+    name: 'game_report',
+    description: 'Build and write agent-ready report.json and report.md from an existing runs directory, optionally returning key screenshots.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        runsDir: { type: 'string', default: 'runs' },
+        outDir: { type: 'string' },
+        title: { type: 'string' },
+        includeScreenshots: { type: 'boolean', default: false },
+      },
+    },
+  },
+  {
+    name: 'game_compare',
+    description: 'Compare baseline vs candidate audit reports (or runs directories) and return structured Before -> After deltas, improvements, and regressions.',
+    inputSchema: {
+      type: 'object',
+      required: ['baseline', 'candidate'],
+      properties: {
+        baseline: { type: 'string', description: 'Path to baseline report.json or runs directory.' },
+        candidate: { type: 'string', description: 'Path to candidate report.json or runs directory.' },
       },
     },
   },
@@ -274,6 +318,76 @@ export function createMcpHandler() {
       return { content: [{ type: 'text', text: JSON.stringify({ runsDir, runs: items }, null, 2) }] };
     }
 
+    if (name === 'game_audit') {
+      let scenario = args.scenario;
+      if (!scenario && args.scenarioPath) {
+        scenario = JSON.parse(fs.readFileSync(path.resolve(args.scenarioPath), 'utf8'));
+      }
+      if (!scenario) throw new Error('game_audit requires scenarioPath or scenario.');
+      const profiles = Array.isArray(args.profiles) && args.profiles.length ? args.profiles : ['desktop', 'potato'];
+      const runsDir = args.runsDir || 'runs';
+      const outDir = args.outDir || runsDir;
+      const collected = [];
+      for (const prof of profiles) {
+        const { report, runDir } = await runScenario(scenario, {
+          dirOverride: args.dir || null,
+          urlOverride: args.url || null,
+          profileOverride: prof,
+          runsDir,
+        });
+        collected.push({ ...report, _dir: runDir, _folder: path.basename(runDir) });
+      }
+      const audit = buildAuditReport(collected, { title: args.title || `${scenario.name || 'Game'} — Audit Report` });
+      const { jsonPath, mdPath } = writeAuditReport(audit, outDir);
+      const markdown = renderAuditMarkdown(audit);
+      const content = [];
+      if (args.includeScreenshots !== false) {
+        for (const r of collected.slice(0, 4)) {
+          const steps = (r.steps || []).filter((s) => s.screenshot);
+          const pick = steps.find((s) => !s.passed) || steps[steps.length - 1];
+          if (!pick) continue;
+          const imgPath = path.join(r._dir, pick.screenshot);
+          if (fs.existsSync(imgPath)) {
+            content.push({ type: 'image', data: fs.readFileSync(imgPath).toString('base64'), mimeType: 'image/png' });
+          }
+        }
+      }
+      content.push({ type: 'text', text: JSON.stringify({ jsonPath, mdPath, report: audit, markdown }, null, 2) });
+      return { content };
+    }
+
+    if (name === 'game_report') {
+      const runsDir = args.runsDir || 'runs';
+      const outDir = args.outDir || runsDir;
+      const runs = loadRuns(runsDir);
+      if (!runs.length) throw new Error(`No recorded runs found in ${path.resolve(runsDir)}`);
+      const audit = buildAuditReport(runs, { title: args.title || 'ATHENA Game Audit Report' });
+      const { jsonPath, mdPath } = writeAuditReport(audit, outDir);
+      const markdown = renderAuditMarkdown(audit);
+      const content = [];
+      if (args.includeScreenshots) {
+        for (const r of runs.slice(0, 4)) {
+          const steps = (r.steps || []).filter((s) => s.screenshot);
+          const pick = steps.find((s) => !s.passed) || steps[steps.length - 1];
+          if (!pick) continue;
+          const imgPath = path.join(r._dir, pick.screenshot);
+          if (fs.existsSync(imgPath)) {
+            content.push({ type: 'image', data: fs.readFileSync(imgPath).toString('base64'), mimeType: 'image/png' });
+          }
+        }
+      }
+      content.push({ type: 'text', text: JSON.stringify({ jsonPath, mdPath, report: audit, markdown }, null, 2) });
+      return { content };
+    }
+
+    if (name === 'game_compare') {
+      const base = resolveReportInput(args.baseline);
+      const cand = resolveReportInput(args.candidate);
+      const comparison = compareReports(base, cand);
+      const markdown = renderCompareMarkdown(comparison);
+      return { content: [{ type: 'text', text: JSON.stringify({ comparison, markdown }, null, 2) }] };
+    }
+
     if (name === 'game_close') {
       if (args.sessionId) {
         const s = sessions.get(args.sessionId);
@@ -304,7 +418,7 @@ export function createMcpHandler() {
         result: {
           protocolVersion: PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: 'athena-game-qa', version: '0.2.0' },
+          serverInfo: { name: 'athena-game-qa', version: '0.3.0' },
         },
       };
     }
