@@ -81,7 +81,7 @@ Add ATHENA to your MCP config so AI coding agents can launch, play, inspect, and
 
 ## Scaling in the Cloud
 
-ATHENA runs single sessions locally with zero setup. Want to run **dozens of parallel playtest sessions 24/7** without heating up your laptop? Run multiple `athena run` workers inside **Noosfera Cloud** sandboxes and pair with CPU-only WebGL/Vulkan renderers like [BROOOM](https://github.com/agilajah/brooom).
+ATHENA runs single sessions locally with zero setup. Want to run **dozens of parallel playtest sessions 24/7** without heating up your laptop? Run multiple `athena run` workers inside ephemeral Linux cloud sandboxes or CI runners (for example: Docker, Firecracker microVMs, E2B, Fly.io, or GitHub Actions) and pair with CPU-only WebGL/Vulkan renderers like [BROOOM](https://github.com/agilajah/brooom).
 
 ## Credits & Attribution
 
