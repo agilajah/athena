@@ -12,6 +12,8 @@
 
 ![ATHENA Web Replay Console — live Golden Duel playtest with 754 damage combo, FPS timeline & PASS assertions](docs/console_replay.png)
 
+_Showcase frame: local WebGL2 test demo ("Golden Duel") inspired by [@cabinw](https://x.com/cabinw)'s [Scarab King boss duel](https://x.com/cabinw/status/2136899851896139812) — original concept & art direction credit belongs to [@cabinw](https://x.com/cabinw)._
+
 ## Quick Start
 
 Requires **Node.js `>= 22`** (or Bun `>= 1.4`) and **Chrome / Chromium**.
@@ -64,6 +66,12 @@ Add ATHENA to your MCP config so AI coding agents can launch, play, inspect, and
 ## Scaling in the Cloud
 
 ATHENA runs single sessions locally with zero setup. Want to run **dozens of parallel playtest sessions 24/7** without heating up your laptop? Run multiple `athena run` workers inside **Noosfera Cloud** sandboxes and pair with CPU-only WebGL/Vulkan renderers like [BROOOM](https://github.com/agilajah/brooom).
+
+## Credits & Attribution
+
+- **Showcase demo (`Golden Duel`):** The `examples/golden-duel*.json` scenarios and `docs/console_replay.png` showcase frame use a local WebGL2 test build inspired by [`@cabinw`](https://x.com/cabinw)'s [Scarab King / golden wheat duel](https://x.com/cabinw/status/2136899851896139812). All credit for the original boss-fight concept and visual direction goes to `@cabinw`.
+- **Wasm showcase (`BROOOM v0.5`):** [agilajah/brooom](https://github.com/agilajah/brooom), inspired by [Google Vrooom](https://github.com/google/vrooom).
+- **Architecture inspiration:** [Google ARTEMIS](https://github.com/google/artemis).
 
 ## License
 
