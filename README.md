@@ -8,7 +8,7 @@
 - **Real player input & multimodal vision:** holds movement keys (`hold_key`), taps combos (`tap_key`), clicks buttons (`click_selector`), drags cameras (`drag`), taps touch controls (`touch_tap`), and returns **native MCP `image` screenshots + FPS + console errors + optional `window.__ATHENA_STATE__()`**.
 - **Two execution modes (`flash` & `pro`):** fast observe-and-act checks or structured multi-step verified playtests with before/after SHA-256 visual frame-diff assertions.
 - **Hardware profiles:** `desktop` (`1280×720`), `mobile` (`390×844` touch), and **`potato`** (`480×270`, touch, **`4×` CPU throttle**, `1.5 Mbps` / `180 ms` 3G network emulation).
-- **Zero-dependency Web Replay Console** (`athena console`) with timeline scrubber, Play/Pause replay, live SVG FPS chart, assertion inspector, and console error log.
+- **Zero-dependency Studio QA Replay Workbench** (`athena console`) with `Frame` (`2×` zoom + automatic potato-phone hardware bezel), `Split` (draggable before/after wipe), and `Diff` (client-side pixel-delta heatmap with live `Δ%`), mechanical input keycap chips, full-width FPS + P95 frame-budget timeline, `Trace / Profiler / Matrix` tabs, Dark/Light themes, and one-click Markdown PR report copy.
 
 ![ATHENA Web Replay Console — live Golden Duel playtest with 754 damage combo, FPS timeline & PASS assertions](docs/console_replay.png)
 
