@@ -7,6 +7,8 @@ export const PROBE_SCRIPT = `(() => {
   const state = {
     startedAt: performance.now(),
     lastRaf: performance.now(),
+    paused: 0,
+    skipNextRaf: false,
     frameTimes: [],
     totalFrames: 0,
     droppedFrames: 0,
@@ -35,6 +37,17 @@ export const PROBE_SCRIPT = `(() => {
   });
 
   function tick(now) {
+    if (state.paused) {
+      state.lastRaf = now;
+      requestAnimationFrame(tick);
+      return;
+    }
+    if (state.skipNextRaf) {
+      state.skipNextRaf = false;
+      state.lastRaf = now;
+      requestAnimationFrame(tick);
+      return;
+    }
     const dt = now - state.lastRaf;
     state.lastRaf = now;
     // Ignore sub-3ms coalesced rAF glitches right after resetMetrics so FPS never spikes to 500-5000.
@@ -49,10 +62,21 @@ export const PROBE_SCRIPT = `(() => {
   requestAnimationFrame(tick);
 
   window.__ATHENA_PROBE__ = {
+    pauseSampling() {
+      state.paused = (Number(state.paused) || 0) + 1;
+    },
+    resumeSampling() {
+      state.paused = Math.max(0, (Number(state.paused) || 0) - 1);
+      if (state.paused === 0) {
+        state.skipNextRaf = true;
+        state.lastRaf = performance.now();
+      }
+    },
     resetMetrics() {
       state.frameTimes.length = 0;
       state.totalFrames = 0;
       state.droppedFrames = 0;
+      state.skipNextRaf = true;
       state.lastRaf = performance.now();
     },
     snapshot() {

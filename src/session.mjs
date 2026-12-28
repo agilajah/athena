@@ -409,11 +409,16 @@ export class GameSession {
     let pngBytes = 0;
 
     if (captureScreenshot) {
-      const shot = await this.cdp.send('Page.captureScreenshot', { format: 'png' });
-      pngBase64 = shot.data;
-      pngBuffer = Buffer.from(pngBase64, 'base64');
-      pngBytes = pngBuffer.length;
-      frameHash = crypto.createHash('sha256').update(pngBuffer).digest('hex');
+      await this.eval('window.__ATHENA_PROBE__?.pauseSampling?.(); window.__ATHENA_PRO__?.pauseSampling?.()');
+      try {
+        const shot = await this.cdp.send('Page.captureScreenshot', { format: 'png' });
+        pngBase64 = shot.data;
+        pngBuffer = Buffer.from(pngBase64, 'base64');
+        pngBytes = pngBuffer.length;
+        frameHash = crypto.createHash('sha256').update(pngBuffer).digest('hex');
+      } finally {
+        await this.eval('window.__ATHENA_PROBE__?.resumeSampling?.(); window.__ATHENA_PRO__?.resumeSampling?.()');
+      }
     }
 
     const obs = {
