@@ -1,0 +1,43 @@
+{
+  "name": "Golden Duel — Potato Phone (4× CPU)",
+  "mode": "pro",
+  "profile": "potato",
+  "query": "?preset=potato",
+  "waitMs": 1600,
+  "waitForSelector": "#playBtn",
+  "steps": [
+    {
+      "name": "Boot in potato mode",
+      "actions": [{ "type": "wait", "ms": 500 }],
+      "assert": [
+        { "type": "canvas_present" },
+        { "type": "non_blank" },
+        { "type": "no_errors" }
+      ]
+    },
+    {
+      "name": "Start fight & sample FPS",
+      "actions": [
+        { "type": "click_selector", "selector": "#playBtn", "afterMs": 350 },
+        { "type": "reset_metrics" },
+        { "type": "wait", "ms": 900 }
+      ],
+      "assert": [
+        { "type": "canvas_changed" },
+        { "type": "no_errors" }
+      ]
+    },
+    {
+      "name": "Run & slash under 4× CPU throttle",
+      "actions": [
+        { "type": "hold_key", "key": "KeyW", "ms": 400 },
+        { "type": "tap_key", "key": "KeyJ", "ms": 90, "afterMs": 350 }
+      ],
+      "assert": [
+        { "type": "canvas_changed" },
+        { "type": "fps_min", "value": 10 },
+        { "type": "no_errors" }
+      ]
+    }
+  ]
+}

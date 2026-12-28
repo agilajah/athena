@@ -1,0 +1,28 @@
+{
+  "name": "athena-game-qa",
+  "version": "0.1.0",
+  "description": "Autonomous multimodal game playtester, potato-phone profiler, replay console & MCP server — zero npm dependencies.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "bin": {
+    "athena": "./bin/athena.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "node bin/athena.mjs check",
+    "console": "node bin/athena.mjs console runs",
+    "mcp": "node bin/athena.mjs mcp"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "keywords": [
+    "mcp",
+    "game-testing",
+    "playtest",
+    "ai-agent",
+    "webgl2",
+    "cdp",
+    "profiler"
+  ]
+}

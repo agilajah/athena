@@ -1,0 +1,55 @@
+{
+  "name": "BROOOM v0.5 — Multi-Core Wasm Showcase",
+  "mode": "pro",
+  "profile": "desktop",
+  "query": "?mode=0&scene=0&threads=4&shot=1",
+  "waitMs": 1200,
+  "waitForRendered": true,
+  "steps": [
+    {
+      "name": "PBR + PCF Shadows (4T Wasm)",
+      "actions": [{ "type": "wait", "ms": 450 }],
+      "assert": [
+        { "type": "canvas_present" },
+        { "type": "non_blank" },
+        { "type": "hud_contains", "text": "BROOOM" },
+        { "type": "no_errors" }
+      ]
+    },
+    {
+      "name": "Drag camera orbit",
+      "actions": [
+        { "type": "drag", "fromX": 640, "fromY": 360, "toX": 500, "toY": 310, "steps": 8, "ms": 300 },
+        { "type": "wait", "ms": 450 }
+      ],
+      "assert": [
+        { "type": "non_blank" },
+        { "type": "no_errors" }
+      ]
+    },
+    {
+      "name": "Switch to 4-Pass Diagnostic (key 2)",
+      "actions": [
+        { "type": "tap_key", "key": "Digit2", "ms": 90, "afterMs": 450 },
+        { "type": "drag", "fromX": 640, "fromY": 360, "toX": 660, "toY": 355, "steps": 4, "ms": 150 },
+        { "type": "wait", "ms": 400 }
+      ],
+      "assert": [
+        { "type": "canvas_changed" },
+        { "type": "no_errors" }
+      ]
+    },
+    {
+      "name": "Switch to Super-Tile Heatmap (key 3)",
+      "actions": [
+        { "type": "tap_key", "key": "Digit3", "ms": 90, "afterMs": 450 },
+        { "type": "drag", "fromX": 640, "fromY": 360, "toX": 620, "toY": 360, "steps": 4, "ms": 150 },
+        { "type": "wait", "ms": 400 }
+      ],
+      "assert": [
+        { "type": "canvas_changed" },
+        { "type": "no_errors" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "name": "Golden Duel — Boss Fight (Desktop Pro)",
+  "mode": "pro",
+  "profile": "desktop",
+  "waitMs": 1400,
+  "waitForSelector": "#playBtn",
+  "steps": [
+    {
+      "name": "Title screen ready",
+      "actions": [{ "type": "wait", "ms": 400 }],
+      "assert": [
+        { "type": "canvas_present" },
+        { "type": "non_blank" },
+        { "type": "hud_contains", "text": "GOLDEN DUEL" },
+        { "type": "no_errors" }
+      ]
+    },
+    {
+      "name": "Click FIGHT & start duel",
+      "actions": [
+        { "type": "click_selector", "selector": "#playBtn", "afterMs": 300 },
+        { "type": "reset_metrics" },
+        { "type": "wait", "ms": 500 }
+      ],
+      "assert": [
+        { "type": "canvas_changed" },
+        { "type": "hud_contains", "text": "SCARAB KING" },
+        { "type": "no_errors" }
+      ]
+    },
+    {
+      "name": "Move forward (W) & circle right (D)",
+      "actions": [
+        { "type": "hold_key", "key": "KeyW", "ms": 450 },
+        { "type": "hold_key", "key": "KeyD", "ms": 300 }
+      ],
+      "assert": [
+        { "type": "canvas_changed" },
+        { "type": "no_errors" }
+      ]
+    },
+    {
+      "name": "3-hit sword combo (J)",
+      "actions": [
+        { "type": "tap_key", "key": "KeyJ", "ms": 80, "afterMs": 180 },
+        { "type": "tap_key", "key": "KeyJ", "ms": 80, "afterMs": 180 },
+        { "type": "tap_key", "key": "KeyJ", "ms": 80, "afterMs": 200 }
+      ],
+      "assert": [
+        { "type": "canvas_changed" },
+        { "type": "no_errors" }
+      ]
+    },
+    {
+      "name": "Dodge roll (Space)",
+      "actions": [
+        { "type": "hold_key", "key": "KeyA", "ms": 180 },
+        { "type": "tap_key", "key": "Space", "ms": 90, "afterMs": 350 }
+      ],
+      "assert": [
+        { "type": "canvas_changed" },
+        { "type": "no_errors" }
+      ]
+    },
+    {
+      "name": "Trigger Moonlit Ultimate (K)",
+      "actions": [
+        { "type": "tap_key", "key": "KeyK", "ms": 90, "afterMs": 450 }
+      ],
+      "assert": [
+        { "type": "non_blank" },
+        { "type": "fps_min", "value": 15 },
+        { "type": "no_errors" }
+      ]
+    }
+  ]
+}
