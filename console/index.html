@@ -1,353 +1,686 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>ATHENA — Autonomous Game Playtest Replay Console</title>
+<title>ATHENA — Playtest Replay Console</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+<script>
+  // Resolve the theme before first paint: ?theme= wins, then the saved choice, then dark.
+  (function () {
+    var t = new URLSearchParams(location.search).get('theme');
+    if (t !== 'light' && t !== 'dark') {
+      try { t = localStorage.getItem('athena-theme'); } catch (e) { t = null; }
+    }
+    document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
+  })();
+</script>
 <style>
   :root {
-    --bg: #070b14;
-    --panel: rgba(13, 20, 36, 0.90);
-    --panel-2: rgba(18, 27, 48, 0.85);
-    --border: rgba(130, 165, 220, 0.18);
-    --cyan: #38e0ff;
-    --amber: #ffb248;
-    --green: #38e89a;
-    --red: #ff4769;
-    --text: #eef4fc;
-    --muted: #8ea3c4;
+    color-scheme: dark;
+    --canvas: #0A0A0B;
+    --panel: #111113;
+    --raised: #161619;
+    --hover: #1E1E22;
+    --stage-bg: #050506;
+    --line: rgba(255,255,255,0.08);
+    --line-strong: rgba(255,255,255,0.14);
+    --text: #F2F2F4;
+    --text-2: #8E8E96;
+    --text-3: #5C5C64;
+    --amber: #E5A032;
+    --amber-hi: #F0B44A;
+    --amber-tint: rgba(229,160,50,0.12);
+    --pass: #22C55E;
+    --fail: #EF4444;
+    --fail-tint: rgba(239,68,68,0.07);
+    --fail-line: rgba(239,68,68,0.38);
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+    --mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
   }
+  [data-theme="light"] {
+    color-scheme: light;
+    --canvas: #F5F4F0;
+    --panel: #FFFFFF;
+    --raised: #EAE8E2;
+    --hover: #E2DFD7;
+    --stage-bg: #141416;
+    --line: rgba(0,0,0,0.09);
+    --line-strong: rgba(0,0,0,0.16);
+    --text: #141416;
+    --text-2: #5C5C64;
+    --text-3: #8E8E96;
+  }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
-    height: 100%; background: radial-gradient(circle at 20% 0%, #13203d 0%, var(--bg) 55%);
-    color: var(--text); font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    overflow: hidden;
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: var(--canvas); color: var(--text);
+    font: 12px/1.4 var(--sans); font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
   }
-  .app { display: grid; grid-template-rows: 54px 1fr; height: 100vh; }
+  button { font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer; }
+  button:disabled { cursor: default; opacity: 0.4; }
+  :focus-visible { outline: 1.5px solid var(--amber); outline-offset: -2px; }
+  [hidden] { display: none !important; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .clip { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .label { font-size: 10px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+  .dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
+  .dot.pass { background: var(--pass); }
+  .dot.fail { background: var(--fail); }
+
+  ::-webkit-scrollbar { width: 8px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--line-strong); }
+
+  .app { display: grid; grid-template-rows: 44px minmax(0, 1fr); height: 100vh; }
+
+  /* Header */
   header {
-    display: flex; align-items: center; justify-content: space-between; padding: 0 18px;
-    background: var(--panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: stretch; justify-content: space-between; gap: 16px;
+    padding-left: 12px; background: var(--raised); border-bottom: 1px solid var(--line); min-width: 0;
   }
-  .brand { display: flex; align-items: center; gap: 10px; }
-  .brand img { width: 28px; height: 28px; filter: drop-shadow(0 0 8px rgba(56,224,255,0.45)); }
-  .brand h1 { font-size: 15px; font-weight: 800; letter-spacing: 0.12em; }
-  .brand span { font-size: 11px; color: var(--cyan); font-family: ui-monospace, Menlo, monospace; }
-  .hdr-badges { display: flex; gap: 8px; align-items: center; font-size: 11px; font-family: ui-monospace, Menlo, monospace; }
-  .badge {
-    padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
-    background: rgba(255,255,255,0.05); color: var(--muted);
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand img { width: 20px; height: 20px; flex: none; display: block; }
+  .brand h1 { font-size: 13px; font-weight: 650; letter-spacing: -0.01em; }
+  .brand .slash { color: var(--text-3); margin: 0 2px; }
+  .brand .title { font-size: 12.5px; color: var(--text-2); }
+  .strip { display: flex; flex: none; }
+  .strip > * {
+    display: flex; align-items: center; gap: 7px; padding: 0 12px;
+    border-left: 1px solid var(--line); font-size: 11px; color: var(--text-2); white-space: nowrap;
   }
-  .badge.pass { border-color: rgba(56,232,154,0.45); color: var(--green); background: rgba(56,232,154,0.10); }
-  .badge.fail { border-color: rgba(255,71,105,0.45); color: var(--red); background: rgba(255,71,105,0.12); }
-  .badge.potato { border-color: rgba(255,178,72,0.45); color: var(--amber); background: rgba(255,178,72,0.10); }
+  #hdrStatus { display: contents; }
+  #hdrStatus > span {
+    display: flex; align-items: center; gap: 7px; padding: 0 12px;
+    border-left: 1px solid var(--line); font-size: 11px; color: var(--text-2); white-space: nowrap;
+  }
+  #hdrStatus > .verdict { color: var(--text); font-weight: 600; }
+  .theme-btn:hover { background: var(--hover); color: var(--text); }
+  .theme-btn svg { width: 13px; height: 13px; }
+  .theme-btn .sun, [data-theme="light"] .theme-btn .moon { display: none; }
+  [data-theme="light"] .theme-btn .sun { display: block; }
 
-  main { display: grid; grid-template-columns: 270px 1fr 330px; min-height: 0; }
-  .sidebar {
-    border-right: 1px solid var(--border); background: rgba(9, 14, 26, 0.72);
-    display: flex; flex-direction: column; min-height: 0;
+  main { display: grid; grid-template-columns: 236px minmax(0, 1fr) 312px; min-height: 0; }
+  .side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
+  .side-head {
+    display: flex; align-items: center; justify-content: space-between; flex: none;
+    height: 36px; padding: 0 12px; border-bottom: 1px solid var(--line);
   }
-  .sec-title {
-    padding: 12px 14px 8px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em;
-    color: var(--muted); text-transform: uppercase; border-bottom: 1px solid rgba(255,255,255,0.06);
-  }
-  .run-list { overflow-y: auto; flex: 1; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-  .run-item {
-    padding: 10px 11px; border-radius: 8px; border: 1px solid transparent;
-    background: rgba(255,255,255,0.03); cursor: pointer; transition: 0.12s;
-  }
-  .run-item:hover { background: rgba(255,255,255,0.06); border-color: var(--border); }
-  .run-item.active { background: rgba(56,224,255,0.11); border-color: rgba(56,224,255,0.48); }
-  .run-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
-  .run-name { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dot { font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 4px; font-family: ui-monospace, Menlo, monospace; }
-  .dot.pass { background: rgba(56,232,154,0.16); color: var(--green); }
-  .dot.fail { background: rgba(255,71,105,0.18); color: var(--red); }
-  .run-meta { font-size: 10.5px; color: var(--muted); font-family: ui-monospace, Menlo, monospace; }
+  .side-head .mono { font-size: 11px; color: var(--text-2); }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; }
 
-  .center { display: flex; flex-direction: column; min-height: 0; padding: 14px; gap: 12px; }
-  .stage {
-    flex: 1; min-height: 0; background: #04070e; border: 1px solid var(--border);
-    border-radius: 10px; display: flex; flex-direction: column; overflow: hidden;
+  /* Run list */
+  .rail { border-right: 1px solid var(--line); }
+  .run {
+    display: block; position: relative; width: 100%; padding: 8px 12px 9px 14px;
+    border-bottom: 1px solid var(--line);
   }
-  .stage-bar {
-    display: flex; justify-content: space-between; align-items: center;
-    padding: 6px 11px; background: rgba(9, 14, 26, 0.94); border-bottom: 1px solid var(--border);
-    font-size: 11px; font-family: ui-monospace, Menlo, monospace; flex-shrink: 0;
+  .run:hover { background: var(--raised); }
+  .run.active { background: var(--hover); }
+  .run.active::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--amber); }
+  .run-top { display: flex; align-items: center; gap: 8px; }
+  .run-name { font-size: 12px; font-weight: 500; color: var(--text-2); }
+  .run:hover .run-name, .run.active .run-name { color: var(--text); }
+  .run-meta { margin: 2px 0 0 14px; font-size: 10.5px; color: var(--text-2); }
+  .keys {
+    display: flex; justify-content: space-between; flex: none; padding: 9px 12px;
+    border-top: 1px solid var(--line); font-size: 10.5px; color: var(--text-3); white-space: nowrap;
   }
-  .stage-img-wrap {
-    flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
-  }
-  .stage img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
-  .stage-pill { color: var(--text); font-weight: 600; }
-  .stage-fps { color: var(--cyan); font-weight: 700; }
-  .transport {
-    display: flex; align-items: center; gap: 10px; padding: 9px 12px;
-    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
-  }
-  button {
-    background: rgba(56,224,255,0.14); color: var(--text); border: 1px solid rgba(56,224,255,0.4);
-    border-radius: 6px; padding: 5px 12px; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;
-  }
-  button:hover { background: rgba(56,224,255,0.24); }
-  input[type="range"] { flex: 1; accent-color: var(--cyan); }
-  .step-label { font-size: 11px; font-family: ui-monospace, Menlo, monospace; color: var(--muted); min-width: 72px; text-align: right; }
+  .keys kbd { font: 10.5px var(--mono); color: var(--text-2); }
 
-  .metrics-row { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 8px; }
-  .kpi {
-    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px;
+  /* Center */
+  .center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .telemetry {
+    display: grid; grid-template-columns: 1fr 1fr 1.35fr 1.2fr 0.9fr 0.9fr; flex: none; height: 36px;
+    border-bottom: 1px solid var(--line);
   }
-  .kpi .k { font-size: 10px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
-  .kpi .v { font-size: 18px; font-weight: 800; margin-top: 2px; font-family: ui-monospace, Menlo, monospace; }
-  .chart-box {
-    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; height: 92px;
+  .telemetry > div {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    min-width: 0; padding: 0 10px; white-space: nowrap;
   }
-  .chart-box svg { width: 100%; height: 64px; display: block; }
+  .telemetry > div + div { border-left: 1px solid var(--line); }
+  .telemetry .label { font-size: 9px; letter-spacing: 0.04em; }
+  .telemetry .mono { font-size: 12px; font-weight: 600; }
+  .telemetry .bad { color: var(--fail); }
 
-  .inspector {
-    border-left: 1px solid var(--border); background: rgba(9, 14, 26, 0.72);
-    display: flex; flex-direction: column; min-height: 0;
+  .step-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: none;
+    height: 32px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line);
+    font-size: 11.5px;
   }
-  .steps { overflow-y: auto; flex: 1; padding: 8px; display: flex; flex-direction: column; gap: 7px; }
-  .step-card {
-    padding: 9px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.07);
-    background: rgba(255,255,255,0.025); cursor: pointer;
+  .step-bar .idx { font-size: 10.5px; color: var(--text-2); }
+  .step-bar .sep { color: var(--text-3); margin: 0 4px; }
+  .step-bar .right { flex: none; font-size: 10.5px; color: var(--text-2); }
+  .viewport { position: relative; flex: 1; min-height: 0; background: var(--stage-bg); overflow: hidden; }
+  .viewport img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .stage-msg {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; padding: 24px; text-align: center; color: #8E8E96;
   }
-  .step-card.active { border-color: rgba(255,178,72,0.55); background: rgba(255,178,72,0.08); }
-  .step-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 3px; }
-  .step-name { font-size: 12px; font-weight: 700; }
-  .step-act { font-size: 10px; color: var(--cyan); font-family: ui-monospace, Menlo, monospace; word-break: break-all; margin-bottom: 4px; }
-  .chk { font-size: 10.5px; font-family: ui-monospace, Menlo, monospace; line-height: 1.4; }
-  .chk.ok { color: var(--green); }
-  .chk.bad { color: var(--red); }
-  .err-box {
-    margin: 8px; padding: 8px 10px; border-radius: 6px; border: 1px solid rgba(255,71,105,0.45);
-    background: rgba(255,71,105,0.10); font-size: 10.5px; color: #ffadc0; font-family: ui-monospace, Menlo, monospace;
-    max-height: 90px; overflow-y: auto;
+  .stage-msg code { font: 11px var(--mono); color: #F2F2F4; }
+
+  /* Dock */
+  .dock { flex: none; background: var(--raised); border-top: 1px solid var(--line); }
+  .film {
+    display: flex; gap: 6px; height: 66px; padding: 8px 12px;
+    overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--line);
   }
+  .thumb {
+    position: relative; flex: none; width: 88px; height: 50px; overflow: hidden;
+    border: 1.5px solid var(--line-strong); border-radius: 3px; background: var(--stage-bg);
+  }
+  .thumb:hover { border-color: var(--text-3); }
+  .thumb.active { border-color: var(--amber); }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0.68; }
+  .thumb:hover img, .thumb.active img { opacity: 1; }
+  .thumb .chip {
+    position: absolute; left: 0; bottom: 0; padding: 0 4px; font-size: 9px; line-height: 13px;
+    color: #F2F2F4; background: #0A0A0B; border-top-right-radius: 2px;
+  }
+  .thumb.active .chip { color: #0A0A0B; background: var(--amber); }
+  .thumb .dot { position: absolute; top: 4px; right: 4px; width: 5px; height: 5px; box-shadow: 0 0 0 1.5px #0A0A0B; }
+  .transport { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px 0 8px; }
+  .btns { display: flex; flex: none; }
+  .icon-btn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 3px; color: var(--text-2); }
+  .icon-btn:not(:disabled):hover { background: var(--hover); color: var(--text); }
+  .icon-btn svg { width: 14px; height: 14px; fill: currentColor; }
+  #playBtn { color: var(--text); }
+  #playBtn .i-pause, #playBtn.playing .i-play { display: none; }
+  #playBtn.playing .i-pause { display: block; }
+
+  #scrubber {
+    --p: 0%; flex: 1; min-width: 60px; height: 20px; background: transparent;
+    -webkit-appearance: none; appearance: none; cursor: pointer;
+  }
+  #scrubber::-webkit-slider-runnable-track {
+    height: 2px; background: linear-gradient(to right, var(--amber) var(--p), var(--line-strong) var(--p));
+  }
+  #scrubber::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 8px; height: 14px; margin-top: -6px; border-radius: 2px; background: var(--amber);
+  }
+  #scrubber:hover::-webkit-slider-thumb { background: var(--amber-hi); }
+  #scrubber::-moz-range-track { height: 2px; background: var(--line-strong); }
+  #scrubber::-moz-range-progress { height: 2px; background: var(--amber); }
+  #scrubber::-moz-range-thumb { width: 8px; height: 14px; border: 0; border-radius: 2px; background: var(--amber); }
+  #stepLabel { flex: none; min-width: 34px; text-align: right; font-size: 11px; color: var(--text-2); }
+  .spark { display: flex; align-items: center; gap: 8px; flex: none; height: 100%; padding-left: 12px; border-left: 1px solid var(--line); }
+  .spark svg { display: block; width: 240px; height: 36px; }
+  .spark .ref { stroke: var(--line-strong); stroke-dasharray: 2 3; }
+  .spark text { font: 8.5px var(--mono); fill: var(--text-2); }
+  .spark .trace { fill: none; stroke: var(--text-2); stroke-width: 1.25; stroke-linejoin: round; }
+  .spark .pt { fill: var(--text-2); }
+  .spark .head { stroke: var(--amber); }
+  .spark .head-dot { fill: var(--amber); }
+
+  /* Inspector */
+  .inspector { border-left: 1px solid var(--line); }
+  .step { border-bottom: 1px solid var(--line); }
+  .step-row {
+    display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto 6px; align-items: center; gap: 8px;
+    width: 100%; height: 32px; padding: 0 12px;
+  }
+  .step-row .mono { font-size: 10.5px; color: var(--text-2); }
+  .step-row .name { color: var(--text-2); }
+  .step-row:hover { background: var(--raised); }
+  .step-row:hover .name { color: var(--text); }
+  .step.active { background: var(--raised); box-shadow: inset 2px 0 0 var(--amber), inset 0 0 0 1px var(--line); }
+  .step.active .step-row:hover { background: none; }
+  .step.active .name { color: var(--text); font-weight: 600; }
+  .step-body { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.16s ease-out, visibility 0.16s; }
+  .step.active .step-body { grid-template-rows: 1fr; visibility: visible; }
+  .step-body > div { min-height: 0; overflow: hidden; }
+  .step-inner { padding: 2px 12px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .action {
+    display: block; padding: 5px 7px; font: 10.5px/1.5 var(--mono); color: var(--text);
+    background: var(--canvas); border: 1px solid var(--line); border-radius: 3px; overflow-wrap: anywhere;
+  }
+  .chk { display: grid; grid-template-columns: 14px minmax(0, 1fr); font-size: 11px; line-height: 1.45; }
+  .chk + .chk { margin-top: 4px; }
+  .chk .ok { color: var(--pass); }
+  .chk .no { color: var(--fail); }
+  .chk .detail { font-size: 10.5px; color: var(--text-2); overflow-wrap: anywhere; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 3px; }
+  .grid2 > div { display: flex; justify-content: space-between; gap: 6px; padding: 4px 7px; font-size: 10.5px; min-width: 0; }
+  .grid2 > div:nth-child(even) { border-left: 1px solid var(--line); }
+  .grid2 > div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .grid2 span:first-child, .kv dt { color: var(--text-2); }
+  .block > .label { margin-bottom: 4px; }
+  .kv { display: grid; grid-template-columns: minmax(0, 84px) minmax(0, 1fr); gap: 2px 8px; font: 10.5px/1.5 var(--mono); }
+  .kv dt, .kv dd { overflow-wrap: anywhere; }
+  .json {
+    max-height: 160px; overflow: auto; padding: 6px 7px; font: 10.5px/1.5 var(--mono);
+    background: var(--canvas); border: 1px solid var(--line); border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .err {
+    padding: 6px 8px; font: 10.5px/1.5 var(--mono); color: var(--text); overflow-wrap: anywhere;
+    background: var(--fail-tint); border: 1px solid var(--fail-line); border-radius: 3px;
+  }
+  .err p + p { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--fail-line); }
+  .run-block { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .empty { padding: 14px 12px; color: var(--text-2); }
+  .empty code { display: block; margin-top: 6px; font: 10.5px/1.5 var(--mono); color: var(--text); overflow-wrap: anywhere; }
+
+  @media (max-width: 1240px) {
+    main { grid-template-columns: 200px minmax(0, 1fr) 272px; }
+    .keys { flex-wrap: wrap; gap: 2px 10px; justify-content: flex-start; }
+    .telemetry { grid-template-columns: repeat(3, 1fr); height: 56px; }
+    .telemetry > div:nth-child(4) { border-left: 0; }
+    .telemetry > div:nth-child(n+4) { border-top: 1px solid var(--line); }
+    .spark svg { width: 160px; }
+  }
+  /* Narrow: one scrolling column — runs, stage, inspector */
+  @media (max-width: 960px) {
+    html, body { height: auto; overflow: visible; }
+    .app { display: block; height: auto; }
+    header { height: 44px; position: sticky; top: 0; z-index: 2; }
+    main { display: block; }
+    .rail { border-right: 0; border-bottom: 1px solid var(--line); }
+    .rail .scroll { display: flex; overflow-x: auto; }
+    .run { flex: 0 0 220px; border-bottom: 0; border-right: 1px solid var(--line); }
+    .keys { display: none; }
+    .viewport { flex: none; aspect-ratio: 16 / 9; max-height: 70vh; width: 100%; }
+    .inspector { border-left: 0; border-top: 1px solid var(--line); }
+    .inspector .scroll { overflow: visible; }
+  }
+  @media (max-width: 600px) {
+    #hdrStatus > span:not(.verdict), .theme-btn span { display: none; }
+    .telemetry > div { padding: 0 7px; gap: 4px; }
+    .telemetry .mono { font-size: 11px; }
+    .step-bar { height: auto; padding: 6px 12px; flex-direction: column; align-items: flex-start; gap: 2px; }
+    .step-bar .clip { max-width: 100%; }
+    .transport { flex-wrap: wrap; height: auto; padding: 8px 12px; }
+    .spark { width: 100%; height: 40px; padding: 0; border: 0; }
+    .spark svg { width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) { .step-body { transition: none; } }
 </style>
 </head>
 <body>
 <div class="app">
   <header>
     <div class="brand">
-      <img src="/logo.svg" alt="ATHENA" />
+      <img src="/logo.svg" alt="" />
       <h1>ATHENA</h1>
-      <span>PLAYTEST REPLAY &amp; PROFILER CONSOLE · v0.1</span>
+      <span class="slash">/</span>
+      <span class="title clip" id="runTitle">Replay console</span>
     </div>
-    <div class="hdr-badges" id="hdrBadges">
-      <span class="badge">MCP STDIO READY</span>
+    <div class="strip">
+      <div id="hdrStatus"></div>
+      <button class="theme-btn" id="themeBtn" type="button">
+        <svg class="moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M13.500 9.700A5.800 5.800 0 0 1 6.300 2.500a5.800 5.800 0 1 0 7.200 7.200z"/></svg>
+        <svg class="sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="2.800"/><path d="M8 1.500v1.500M8 13v1.500M1.500 8H3M13 8h1.500M3.400 3.400l1.100 1.100M11.500 11.500l1.100 1.100M3.400 12.600l1.100-1.100M11.500 4.500l1.100-1.100"/></svg>
+        <span id="themeLabel">Dark</span>
+      </button>
     </div>
   </header>
 
   <main>
-    <aside class="sidebar">
-      <div class="sec-title">Recorded Playtests</div>
-      <div class="run-list" id="runList"></div>
+    <aside class="side rail" aria-label="Playtests">
+      <div class="side-head"><span class="label">Playtests</span><span class="mono" id="runCount">--</span></div>
+      <div class="scroll" id="runList"></div>
+      <div class="keys"><span><kbd>← →</kbd> step</span><span><kbd>Space</kbd> play</span><span><kbd>L</kbd> theme</span></div>
     </aside>
 
-    <section class="center">
-      <div class="metrics-row">
-        <div class="kpi"><div class="k">Avg FPS</div><div class="v" id="kFps" style="color:var(--green)">--</div></div>
-        <div class="kpi"><div class="k">Max P95 Frame</div><div class="v" id="kP95" style="color:var(--cyan)">--</div></div>
-        <div class="kpi"><div class="k">Steps Passed</div><div class="v" id="kSteps">--</div></div>
-        <div class="kpi"><div class="k">Errors</div><div class="v" id="kErr">--</div></div>
+    <section class="center" aria-label="Replay">
+      <div class="telemetry">
+        <div title="Average FPS across the run"><span class="label">Avg FPS</span><span class="mono" id="kFps">--</span></div>
+        <div title="Lowest step FPS in the run"><span class="label">Min FPS</span><span class="mono" id="kMin">--</span></div>
+        <div title="Worst p95 frame time in the run, in milliseconds"><span class="label">P95 Frame</span><span class="mono" id="kP95">--</span></div>
+        <div title="JS heap at the selected step, in megabytes"><span class="label">Heap</span><span class="mono" id="kHeap">--</span></div>
+        <div title="Steps passed"><span class="label">Steps</span><span class="mono" id="kSteps">--</span></div>
+        <div title="Console, page and WebGL errors in the run"><span class="label">Errors</span><span class="mono" id="kErr">--</span></div>
       </div>
 
-      <div class="stage">
-        <div class="stage-bar">
-          <div class="stage-pill" id="stagePill">Select a run</div>
-          <div class="stage-fps" id="stageFps">-- FPS</div>
-        </div>
-        <div class="stage-img-wrap">
-          <img id="frameImg" alt="Playtest Frame" />
-        </div>
+      <div class="step-bar">
+        <div class="clip"><span class="mono idx" id="stageIdx">STEP --/--</span><span class="sep">·</span><span id="stageName">No step selected</span></div>
+        <div class="mono right" id="stageStats">--</div>
+      </div>
+      <div class="viewport">
+        <img id="frameImg" alt="" hidden />
+        <div class="stage-msg" id="stageMsg">Loading playtests…</div>
       </div>
 
-      <div class="transport">
-        <button id="playBtn">PLAY</button>
-        <input type="range" id="scrubber" min="0" max="0" value="0" />
-        <div class="step-label" id="stepLabel">0 / 0</div>
-      </div>
-
-      <div class="chart-box">
-        <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-bottom:2px;font-family:ui-monospace,Menlo,monospace;">
-          <span>FPS TIMELINE</span><span id="chartRange">--</span>
+      <div class="dock">
+        <div class="film" id="film"></div>
+        <div class="transport">
+          <div class="btns">
+            <button class="icon-btn" id="prevBtn" type="button" aria-label="Previous step" title="Previous step (←)" disabled><svg viewBox="0 0 16 16"><path d="M3 3h1.600v10H3zM13 3v10L5.800 8z"/></svg></button>
+            <button class="icon-btn" id="playBtn" type="button" aria-label="Play" title="Play / pause (Space)" disabled><svg class="i-play" viewBox="0 0 16 16"><path d="M4 2.500v11L13 8z"/></svg><svg class="i-pause" viewBox="0 0 16 16"><path d="M4 3h2.800v10H4zM9.200 3H12v10H9.200z"/></svg></button>
+            <button class="icon-btn" id="nextBtn" type="button" aria-label="Next step" title="Next step (→)" disabled><svg viewBox="0 0 16 16"><path d="M11.400 3H13v10h-1.600zM3 3v10l7.200-5z"/></svg></button>
+          </div>
+          <input type="range" id="scrubber" min="0" max="0" value="0" aria-label="Step" disabled />
+          <div class="mono" id="stepLabel">0/0</div>
+          <div class="spark"><span class="label">FPS</span><svg id="fpsChart" viewBox="0 0 240 36" role="img" aria-label="FPS per step"></svg></div>
         </div>
-        <svg id="fpsChart" viewBox="0 0 600 64" preserveAspectRatio="none"></svg>
       </div>
     </section>
 
-    <aside class="inspector">
-      <div class="sec-title">Steps &amp; Assertions</div>
-      <div class="steps" id="stepsList"></div>
-      <div id="errBox"></div>
+    <aside class="side inspector" aria-label="Steps and assertions">
+      <div class="side-head"><span class="label">Steps &amp; Assertions</span><span class="mono" id="passRatio">--</span></div>
+      <div class="scroll" id="stepsList"></div>
     </aside>
   </main>
 </div>
 
 <script>
+const PLAY_MS = 850;
 let runs = [];
 let activeRun = null;
 let stepIdx = 0;
-let playing = false;
 let playTimer = null;
+let revealTimer = null;
 
 const $ = (id) => document.getElementById(id);
+const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => (
+  { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+));
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const num = (v, unit = '') => (isNum(v) ? `${v}${unit}` : '--');
+const secs = (ms) => (isNum(ms) ? `${(ms / 1000).toFixed(1)}s` : '--');
+const pad2 = (n) => String(n).padStart(2, '0');
+const status = (ok) => (ok ? 'pass' : 'fail');
+const asText = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v));
+const clamp = (v, max) => Math.max(0, Math.min(max, Math.trunc(v)));
+const stepsOf = (r) => r?.steps || [];
+const shotUrl = (run, step) => `/runs/${encodeURIComponent(run.id)}/${step.screenshot}`;
 
+/* ---------- Theme ---------- */
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $('themeLabel').textContent = theme === 'light' ? 'Light' : 'Dark';
+  const hint = `Switch to ${theme === 'light' ? 'dark' : 'light'} theme`;
+  $('themeBtn').title = `${hint} (L)`;
+  $('themeBtn').setAttribute('aria-label', hint);
+}
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  setTheme(next);
+  try { localStorage.setItem('athena-theme', next); } catch {}
+}
+
+/* ---------- Runs ---------- */
 async function loadRuns() {
   const qs = new URLSearchParams(location.search);
-  const resp = await fetch('/api/runs');
-  const data = await resp.json();
-  runs = data.runs || [];
-  renderRunList();
-  if (runs.length > 0 && !activeRun) {
-    const pickIdx = qs.has('run') ? Math.max(0, Math.min(runs.length - 1, Number(qs.get('run')))) : 0;
-    const initStep = qs.has('step') ? Number(qs.get('step')) : null;
-    selectRun(pickIdx, initStep);
+  try {
+    const resp = await fetch('/api/runs');
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    runs = (await resp.json()).runs || [];
+  } catch (err) {
+    $('runList').innerHTML = '<div class="empty">Playtests unavailable.</div>';
+    $('stepsList').innerHTML = '';
+    showMessage(`Could not load playtests (${escapeHtml(err.message)}). Check that the console server is running, then reload.`);
+    return;
   }
+  $('runCount').textContent = runs.length;
+  if (runs.length === 0) {
+    $('runList').innerHTML = '<div class="empty">No playtests yet.</div>';
+    $('stepsList').innerHTML = '<div class="empty">Steps appear here once a playtest is recorded.</div>';
+    showMessage('Record a playtest, then reload.<code>athena run examples/golden-duel.json</code>');
+    return;
+  }
+  renderRunList();
+  const run = Number(qs.get('run'));
+  const step = qs.has('step') ? Number(qs.get('step')) : NaN;
+  selectRun(Number.isFinite(run) ? clamp(run, runs.length - 1) : 0, step);
 }
 
 function renderRunList() {
-  const el = $('runList');
-  el.innerHTML = '';
-  if (runs.length === 0) {
-    el.innerHTML = '<div style="padding:12px;color:var(--muted);font-size:12px;">No playtests yet.<br/>Run <code>athena run examples/golden-duel.json</code></div>';
-    return;
-  }
-  runs.forEach((r, idx) => {
-    const div = document.createElement('div');
-    div.className = 'run-item' + (activeRun && activeRun.id === r.id ? ' active' : '');
-    const st = r.passed ? 'pass' : 'fail';
-    const prof = (r.profile && r.profile.name) || 'desktop';
-    div.innerHTML = `
-      <div class="run-top">
-        <div class="run-name">${r.name}</div>
-        <span class="dot ${st}">${r.passed ? 'PASS' : 'FAIL'}</span>
-      </div>
-      <div class="run-meta">${prof.toUpperCase()} · ${r.mode.toUpperCase()} · ${r.summary.avgFps} FPS</div>
-      <div class="run-meta">${r.summary.passedSteps}/${r.summary.steps} steps · ${(r.durationMs / 1000).toFixed(1)}s</div>
-    `;
-    div.onclick = () => selectRun(idx);
-    el.appendChild(div);
-  });
+  $('runList').innerHTML = runs.map((r, i) => {
+    const cpu = r.profile?.cpuThrottle;
+    const fps = `${num(r.summary?.avgFps)} fps`;
+    const profile = r.profile?.name || 'desktop';
+    const meta = cpu > 1 ? [profile, `${cpu}×`, fps] : [profile, fps, secs(r.durationMs)];
+    return `
+      <button type="button" class="run" data-i="${i}" title="${escapeHtml(r.name)}">
+        <span class="run-top"><span class="dot ${status(r.passed)}" role="img" aria-label="${r.passed ? 'Passed' : 'Failed'}"></span><span class="run-name clip">${escapeHtml(r.name)}</span></span>
+        <span class="run-meta mono clip" style="display:block">${escapeHtml(meta.join(' · '))}</span>
+      </button>`;
+  }).join('');
 }
 
-function selectRun(idx, customStep = null) {
+function selectRun(i, step = NaN) {
   stopPlay();
-  activeRun = runs[idx];
-  if (customStep !== null && Number.isFinite(customStep)) {
-    stepIdx = Math.max(0, Math.min(activeRun.steps.length - 1, customStep));
-  } else {
-    stepIdx = Math.min(Math.max(0, activeRun.steps.length - 1), activeRun.steps.length > 1 ? 1 : 0);
-  }
-  renderRunList();
+  activeRun = runs[i];
+  const steps = stepsOf(activeRun);
+  // Step 0 is usually a title screen, so open on step 1 unless the URL names one.
+  stepIdx = clamp(Number.isFinite(step) ? step : 1, Math.max(0, steps.length - 1));
+  markActive($('runList'), i);
   renderRun();
+}
+
+function markActive(container, i) {
+  [...container.querySelectorAll('[data-i]')].forEach((el) => {
+    const on = Number(el.dataset.i) === i;
+    el.classList.toggle('active', on);
+    if (on) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+  });
 }
 
 function renderRun() {
   const r = activeRun;
-  if (!r) return;
-  const prof = (r.profile && r.profile.name) || 'desktop';
-  $('hdrBadges').innerHTML = `
-    <span class="badge ${prof === 'potato' ? 'potato' : ''}">${prof.toUpperCase()}${r.profile?.cpuThrottle > 1 ? ` · ${r.profile.cpuThrottle}× CPU` : ''}</span>
-    <span class="badge">${r.mode.toUpperCase()} MODE</span>
-    <span class="badge ${r.passed ? 'pass' : 'fail'}">${r.passed ? 'ALL PASSED' : 'FAILED'}</span>
-  `;
-  $('kFps').textContent = `${r.summary.avgFps}`;
-  $('kP95').textContent = `${r.summary.maxP95Ms} ms`;
-  $('kSteps').textContent = `${r.summary.passedSteps}/${r.summary.steps}`;
-  $('kErr').textContent = String(r.summary.totalErrors);
-  $('kErr').style.color = r.summary.totalErrors === 0 ? 'var(--green)' : 'var(--red)';
+  const steps = stepsOf(r);
+  const sum = r.summary || {};
+  const p = r.profile || {};
+  const res = isNum(p.width) && isNum(p.height) ? `${p.width}×${p.height}` : (p.name || 'desktop');
+  const ratio = `${sum.passedSteps ?? 0}/${sum.steps ?? steps.length}`;
 
-  const scrub = $('scrubber');
-  scrub.max = Math.max(0, r.steps.length - 1);
-  scrub.value = stepIdx;
+  $('runTitle').textContent = r.name;
+  $('runTitle').title = r.name;
+  $('hdrStatus').innerHTML = `
+    <span class="mono">${escapeHtml(res)}${p.cpuThrottle > 1 ? ` · ${escapeHtml(p.cpuThrottle)}× CPU` : ''}</span>
+    <span class="mono">${escapeHtml(String(r.mode || '--').toUpperCase())}</span>
+    <span class="mono verdict"><i class="dot ${status(r.passed)}"></i>${r.passed ? 'PASS' : 'FAIL'}</span>`;
 
-  renderChart(r.steps);
-  renderSteps(r.steps);
+  $('kFps').textContent = num(sum.avgFps);
+  $('kMin').textContent = num(sum.minFps);
+  $('kP95').textContent = num(sum.maxP95Ms, ' ms');
+  $('kSteps').textContent = ratio;
+  $('kErr').textContent = num(sum.totalErrors);
+  $('kErr').classList.toggle('bad', sum.totalErrors > 0);
+  $('passRatio').textContent = ratio;
+
+  const none = steps.length === 0;
+  for (const id of ['prevBtn', 'playBtn', 'nextBtn', 'scrubber']) $(id).disabled = none;
+  $('scrubber').max = Math.max(0, steps.length - 1);
+
+  $('film').innerHTML = steps.map((s, i) => `
+    <button type="button" class="thumb" data-i="${i}" title="${escapeHtml(s.name)}" aria-label="Step ${i + 1}: ${escapeHtml(s.name)}">
+      ${s.screenshot ? `<img src="${escapeHtml(shotUrl(r, s))}" alt="" draggable="false" />` : ''}
+      <span class="chip mono">${pad2(i + 1)}</span><span class="dot ${status(s.passed)}"></span>
+    </button>`).join('');
+  $('film').scrollLeft = 0;
+
+  renderSteps(r, steps);
+  $('stepsList').scrollTop = 0;
+
+  if (none) {
+    $('stageIdx').textContent = 'STEP 00/00';
+    $('stageName').textContent = 'No steps recorded';
+    $('stageStats').textContent = '--';
+    $('stepLabel').textContent = '0/0';
+    $('kHeap').textContent = '--';
+    $('scrubber').style.setProperty('--p', '0%');
+    renderChart(steps);
+    showMessage(r.fatalError ? 'The run stopped before its first step. See the error in the inspector.' : 'This run has no recorded steps.');
+    return;
+  }
   showStep(stepIdx);
 }
 
-function renderChart(steps) {
-  const svg = $('fpsChart');
-  const fpsVals = steps.map((s) => s.telemetry?.fps || 0);
-  const maxF = Math.max(60, ...fpsVals);
-  $('chartRange').textContent = `0–${Math.round(maxF)} FPS · ${steps.length} frames`;
-  if (fpsVals.length === 0) { svg.innerHTML = ''; return; }
-  const w = 600, h = 64, pad = 6;
-  const pts = fpsVals.map((v, i) => {
-    const x = fpsVals.length === 1 ? w / 2 : (i / (fpsVals.length - 1)) * w;
-    const y = h - pad - (v / maxF) * (h - pad * 2);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
-  const area = `0,${h} ${pts.join(' ')} ${w},${h}`;
-  const targetY = h - pad - (30 / maxF) * (h - pad * 2);
-  svg.innerHTML = `
-    <line x1="0" y1="${targetY}" x2="${w}" y2="${targetY}" stroke="rgba(255,178,72,0.35)" stroke-dasharray="4 4" />
-    <polygon points="${area}" fill="rgba(56,224,255,0.14)" />
-    <polyline points="${pts.join(' ')}" fill="none" stroke="#38e0ff" stroke-width="2.4" stroke-linejoin="round" />
-    ${fpsVals.map((v, i) => {
-      const [x, y] = pts[i].split(',');
-      const c = i === stepIdx ? '#ffb248' : (steps[i].passed ? '#38e89a' : '#ff4769');
-      return `<circle cx="${x}" cy="${y}" r="${i === stepIdx ? 4.5 : 3}" fill="${c}" />`;
-    }).join('')}
-  `;
+/* ---------- Inspector ---------- */
+const checksHtml = (checks) => checks.map((c) => `
+  <div class="chk"><span class="${c.passed ? 'ok' : 'no'}">${c.passed ? '✓' : '✗'}</span><div>
+    <div>${escapeHtml(c.label)}</div><div class="detail mono">${escapeHtml(c.detail)}</div>
+  </div></div>`).join('');
+const errorsHtml = (errs) => `<div class="err">${errs.map((e) => `<p>${escapeHtml(asText(e))}</p>`).join('')}</div>`;
+
+function stepBodyHtml(s) {
+  const t = s.telemetry || {};
+  const checks = s.checks || [];
+  const hud = Object.entries(t.hud || {});
+  const errs = [...(s.error ? [s.error] : []), ...(t.consoleErrors || []), ...(t.pageErrors || [])];
+  const cells = [
+    ['fps', num(t.fps)],
+    ['p95', num(t.p95FrameMs, ' ms')],
+    ['dropped', num(t.droppedFrames)],
+    ['heap', num(t.heapMB, ' MB')],
+    ['png', isNum(t.pngBytes) ? `${Math.round(t.pngBytes / 1024)} KB` : '--'],
+    ['hash', t.frameHash ? String(t.frameHash).slice(0, 8) : '--', t.frameHash],
+  ];
+  return `
+    ${s.action ? `<code class="action">${escapeHtml(s.action)}</code>` : ''}
+    ${errs.length ? errorsHtml(errs) : ''}
+    ${checks.length ? `<div>${checksHtml(checks)}</div>` : ''}
+    <div class="grid2 mono">${cells.map(([k, v, full]) => `<div${full ? ` title="${escapeHtml(full)}"` : ''}><span>${k}</span><span>${escapeHtml(v)}</span></div>`).join('')}</div>
+    ${hud.length ? `<div class="block"><div class="label">HUD</div><dl class="kv">${hud.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(asText(v))}</dd>`).join('')}</dl></div>` : ''}
+    ${t.gameState != null ? `<div class="block"><div class="label">Game state</div><pre class="json">${escapeHtml(JSON.stringify(t.gameState, null, 2))}</pre></div>` : ''}`;
 }
 
-function renderSteps(steps) {
-  const el = $('stepsList');
-  el.innerHTML = '';
-  steps.forEach((s, i) => {
-    const div = document.createElement('div');
-    div.className = 'step-card' + (i === stepIdx ? ' active' : '');
-    const checks = (s.checks || []).map((c) => `<div class="chk ${c.passed ? 'ok' : 'bad'}">${c.passed ? '✓' : '✗'} ${c.label}: ${c.detail}</div>`).join('');
-    div.innerHTML = `
-      <div class="step-head">
-        <span class="step-name">${i + 1}. ${s.name}</span>
-        <span class="dot ${s.passed ? 'pass' : 'fail'}">${s.passed ? 'PASS' : 'FAIL'}</span>
-      </div>
-      <div class="step-act">${s.action}</div>
-      ${checks}
-    `;
-    div.onclick = () => { stopPlay(); showStep(i); };
-    el.appendChild(div);
+function renderSteps(r, steps) {
+  const final = r.finalChecks || [];
+  $('stepsList').innerHTML = `
+    ${r.fatalError ? `<div class="run-block">${errorsHtml([r.fatalError])}</div>` : ''}
+    ${steps.map((s, i) => {
+      const checks = s.checks || [];
+      return `
+      <div class="step" data-i="${i}">
+        <button type="button" class="step-row" title="${escapeHtml(s.name)}">
+          <span class="mono">${pad2(i + 1)}</span>
+          <span class="name clip">${escapeHtml(s.name)}</span>
+          <span class="mono">${secs(s.durationMs)}</span>
+          <span class="mono">${checks.filter((c) => c.passed).length}/${checks.length}</span>
+          <span class="dot ${status(s.passed)}" role="img" aria-label="${s.passed ? 'Passed' : 'Failed'}"></span>
+        </button>
+        <div class="step-body"><div><div class="step-inner">${stepBodyHtml(s)}</div></div></div>
+      </div>`;
+    }).join('')}
+    ${final.length ? `<div class="run-block block"><div class="label">Final checks</div>${checksHtml(final)}</div>` : ''}
+    ${!steps.length && !r.fatalError ? '<div class="empty">This run has no recorded steps.</div>' : ''}`;
+}
+
+/* ---------- FPS sparkline ---------- */
+function renderChart(steps) {
+  const W = 240, H = 36, L = 4, R = 20, T = 4, B = 4;
+  const vals = steps.map((s) => (isNum(s.telemetry?.fps) ? s.telemetry.fps : null));
+  const max = Math.max(66, ...vals.filter(isNum));
+  const x = (i) => (vals.length < 2 ? (L + W - R) / 2 : L + (i / (vals.length - 1)) * (W - L - R));
+  const y = (v) => H - B - (v / max) * (H - T - B);
+  let d = '';
+  vals.forEach((v, i) => {
+    if (v !== null) d += `${i > 0 && vals[i - 1] !== null ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
   });
+  const refs = [30, 60].map((v) => `
+    <line class="ref" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" />
+    <text x="${W - R + 5}" y="${y(v) + 3}">${v}</text>`).join('');
+  const cur = vals[stepIdx];
+  $('fpsChart').innerHTML = `${refs}
+    ${vals.length ? `<line class="head" x1="${x(stepIdx)}" x2="${x(stepIdx)}" y1="0" y2="${H}" />` : ''}
+    <path class="trace" d="${d}" />
+    ${vals.map((v, i) => (v === null || i === stepIdx ? '' : `<circle class="pt" cx="${x(i)}" cy="${y(v)}" r="1.5" />`)).join('')}
+    ${isNum(cur) ? `<circle class="head-dot" cx="${x(stepIdx)}" cy="${y(cur)}" r="3" />` : ''}`;
+}
+
+/* ---------- Stage ---------- */
+function showMessage(html) {
+  $('frameImg').hidden = true;
+  $('frameImg').removeAttribute('src');
+  $('stageMsg').innerHTML = html;
+  $('stageMsg').hidden = false;
 }
 
 function showStep(i) {
-  if (!activeRun || !activeRun.steps.length) return;
-  stepIdx = Math.max(0, Math.min(activeRun.steps.length - 1, i));
-  const s = activeRun.steps[stepIdx];
+  const steps = stepsOf(activeRun);
+  if (!steps.length) return;
+  stepIdx = clamp(i, steps.length - 1);
+  const s = steps[stepIdx];
+  const t = s.telemetry || {};
+
   $('scrubber').value = stepIdx;
-  $('stepLabel').textContent = `${stepIdx + 1} / ${activeRun.steps.length}`;
-  $('stagePill').textContent = `Step ${stepIdx + 1}: ${s.name}`;
-  $('stageFps').textContent = `${s.telemetry?.fps ?? 0} FPS · p95 ${s.telemetry?.p95FrameMs ?? 0} ms`;
-  if (s.screenshot) $('frameImg').src = `/runs/${encodeURIComponent(activeRun.id)}/${s.screenshot}`;
-  renderChart(activeRun.steps);
-  renderSteps(activeRun.steps);
+  $('scrubber').style.setProperty('--p', `${steps.length > 1 ? (stepIdx / (steps.length - 1)) * 100 : 0}%`);
+  $('stepLabel').textContent = `${stepIdx + 1}/${steps.length}`;
+  $('prevBtn').disabled = stepIdx === 0;
+  $('nextBtn').disabled = stepIdx === steps.length - 1;
+  $('stageIdx').textContent = `STEP ${pad2(stepIdx + 1)}/${pad2(steps.length)}`;
+  $('stageName').textContent = s.name;
+  $('stageStats').textContent = `${num(t.fps)} FPS · p95 ${num(t.p95FrameMs, ' ms')} · ${num(t.heapMB, ' MB')}`;
+  $('kHeap').textContent = num(t.heapMB, ' MB');
 
-  const errs = [...(s.telemetry?.consoleErrors || []), ...(s.telemetry?.pageErrors || []), ...(s.error ? [s.error] : [])];
-  $('errBox').innerHTML = errs.length ? `<div class="err-box">${errs.join('<br/>')}</div>` : '';
+  if (s.screenshot) {
+    const img = $('frameImg');
+    img.alt = `Frame captured at step ${stepIdx + 1}: ${s.name}`;
+    img.src = shotUrl(activeRun, s);
+    img.hidden = false;
+    $('stageMsg').hidden = true;
+  } else {
+    showMessage('No frame was captured for this step.');
+  }
+
+  markActive($('film'), stepIdx);
+  markActive($('stepsList'), stepIdx);
+  renderChart(steps);
+
+  const film = $('film');
+  const thumb = film.children[stepIdx];
+  const left = thumb.offsetLeft - film.offsetLeft;
+  if (left < film.scrollLeft + 12) film.scrollLeft = left - 12;
+  else if (left + thumb.offsetWidth > film.scrollLeft + film.clientWidth - 12) film.scrollLeft = left + thumb.offsetWidth - film.clientWidth + 12;
+
+  // Wait for the expand transition so the measured height is final.
+  clearTimeout(revealTimer);
+  revealTimer = setTimeout(revealStep, 190);
 }
 
-function stopPlay() {
-  playing = false;
+function revealStep() {
+  const list = $('stepsList');
+  const el = list.querySelector('.step.active');
+  if (!el) return;
+  const box = list.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  if (r.top < box.top || r.height > box.height) list.scrollTop += r.top - box.top;
+  else if (r.bottom > box.bottom) list.scrollTop += r.bottom - box.bottom;
+}
+
+/* ---------- Transport ---------- */
+function setPlaying(on) {
   clearInterval(playTimer);
-  $('playBtn').textContent = 'PLAY';
+  playTimer = on ? setInterval(() => showStep((stepIdx + 1) % stepsOf(activeRun).length), PLAY_MS) : null;
+  $('playBtn').classList.toggle('playing', on);
+  $('playBtn').setAttribute('aria-label', on ? 'Pause' : 'Play');
 }
+const stopPlay = () => setPlaying(false);
+const togglePlay = () => { if (stepsOf(activeRun).length) setPlaying(!playTimer); };
+const goTo = (i) => { stopPlay(); showStep(i); };
 
-$('playBtn').onclick = () => {
-  if (!activeRun || !activeRun.steps.length) return;
-  if (playing) { stopPlay(); return; }
-  playing = true;
-  $('playBtn').textContent = 'PAUSE';
-  playTimer = setInterval(() => {
-    showStep((stepIdx + 1) % activeRun.steps.length);
-  }, 850);
-};
-$('scrubber').oninput = (e) => { stopPlay(); showStep(Number(e.target.value)); };
+const onPick = (container, fn) => container.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-i]');
+  if (el) fn(Number(el.dataset.i));
+});
+onPick($('runList'), (i) => selectRun(i));
+onPick($('film'), goTo);
+$('stepsList').addEventListener('click', (e) => {
+  const row = e.target.closest('.step-row');
+  if (row) goTo(Number(row.parentElement.dataset.i));
+});
+$('prevBtn').onclick = () => goTo(stepIdx - 1);
+$('nextBtn').onclick = () => goTo(stepIdx + 1);
+$('playBtn').onclick = togglePlay;
+$('scrubber').oninput = (e) => goTo(Number(e.target.value));
+$('themeBtn').onclick = toggleTheme;
+$('frameImg').onerror = () => { if ($('frameImg').hasAttribute('src')) showMessage('This frame could not be loaded.'); };
 
+document.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(stepIdx - 1); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); goTo(stepIdx + 1); }
+  else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) togglePlay(); }
+  else if (e.key.toLowerCase() === 'l' && !e.repeat) toggleTheme();
+});
+// Space always means play/pause, so stop it from also clicking a focused button (Enter still does).
+document.addEventListener('keyup', (e) => { if (e.code === 'Space') e.preventDefault(); });
+
+setTheme(document.documentElement.dataset.theme);
 loadRuns();
 </script>
 </body>

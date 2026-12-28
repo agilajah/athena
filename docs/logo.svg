@@ -1,14 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
-  <!-- Outer reticle ring -->
-  <circle cx="20" cy="20" r="16" stroke="#38e0ff" stroke-width="2" stroke-dasharray="10 6" opacity="0.85"/>
-  <!-- Crosshair ticks -->
-  <path d="M20 1.5v5M20 33.5v5M1.5 20h5M33.5 20h5" stroke="#38e0ff" stroke-width="2" stroke-linecap="round"/>
-  <!-- Sleek geometric owl-eye diamond -->
-  <path d="M6.5 20C10.5 13 15 10.5 20 10.5S29.5 13 33.5 20C29.5 27 25 29.5 20 29.5S10.5 27 6.5 20Z" fill="#0d1526" stroke="#e8eef8" stroke-width="2.1"/>
-  <!-- Amber iris ring -->
-  <circle cx="20" cy="20" r="5.5" fill="#ffb248"/>
-  <!-- Inner pupil / play triangle -->
-  <path d="M18.4 17.2l4.4 2.8-4.4 2.8v-5.6z" fill="#080c16"/>
-  <!-- Glossy eye glint -->
-  <circle cx="17.8" cy="17.2" r="1.2" fill="#fffdf6" opacity="0.9"/>
+  <!-- Obsidian housing: keeps the mark legible on dark and light surfaces -->
+  <rect width="40" height="40" rx="8" fill="#0D0D10"/>
+  <!-- Reticle arcs + index ticks -->
+  <path d="M7.3 11.1a15.5 15.5 0 0 1 25.4 0M7.3 28.9a15.5 15.5 0 0 0 25.4 0" stroke="#E5A032" stroke-width="2"/>
+  <path d="M20 2.5v5M20 32.5v5" stroke="#E5A032" stroke-width="2"/>
+  <!-- Owl eye -->
+  <path d="M4.5 20C9.5 13 14.5 10.8 20 10.8S30.5 13 35.5 20C30.5 27 25.5 29.2 20 29.2S9.5 27 4.5 20Z" stroke="#F2F2F4" stroke-width="2.2"/>
+  <!-- Iris + play triangle -->
+  <circle cx="20" cy="20" r="6.5" fill="#E5A032"/>
+  <path d="M18 16.4l6 3.6-6 3.6z" fill="#0D0D10"/>
 </svg>
