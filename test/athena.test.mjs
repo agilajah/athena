@@ -227,3 +227,46 @@ test('live headless Chrome plays an in-memory HTML5 canvas game end-to-end', asy
     fs.rmSync(tmpRuns, { recursive: true, force: true });
   }
 });
+
+test('v0.4.0 supports android-bar, WxH@DPR:touch custom syntax, and wait_for_selector action', async () => {
+  const { resolveProfile } = await import('../src/profiles.mjs');
+  const ab = resolveProfile('android-bar');
+  assert.equal(ab.width, 800);
+  assert.equal(ab.height, 330);
+  assert.equal(ab.deviceScaleFactor, 2.625);
+  assert.equal(ab.touch, true);
+
+  const custom = resolveProfile('800x330@2.625:touch:cpu2');
+  assert.equal(custom.width, 800);
+  assert.equal(custom.height, 330);
+  assert.equal(custom.deviceScaleFactor, 2.625);
+  assert.equal(custom.touch, true);
+  assert.equal(custom.mobile, true);
+  assert.equal(custom.cpuThrottle, 2);
+
+  const tmpGame = fs.mkdtempSync(path.join(os.tmpdir(), 'athena-wait-game-'));
+  const tmpRuns = fs.mkdtempSync(path.join(os.tmpdir(), 'athena-wait-runs-'));
+  fs.writeFileSync(path.join(tmpGame, 'index.html'), `<!doctype html><html><body>
+    <canvas width="320" height="200"></canvas>
+    <script>setTimeout(() => { const b = document.createElement('button'); b.id = 'lateBtn'; b.textContent = 'Ready'; document.body.appendChild(b); }, 450);</script>
+  </body></html>`);
+  try {
+    const { report } = await runScenario({
+      name: 'Wait For Selector Test',
+      profile: 'desktop',
+      waitMs: 100,
+      steps: [{
+        name: 'Wait and click late button',
+        actions: [
+          { type: 'wait_for_selector', selector: '#lateBtn', timeoutMs: 3000 },
+          { type: 'click_selector', selector: '#lateBtn', afterMs: 100 },
+        ],
+        assert: [{ type: 'no_errors' }],
+      }],
+    }, { dirOverride: tmpGame, runsDir: tmpRuns });
+    assert.equal(report.passed, true, JSON.stringify(report.steps, null, 2));
+  } finally {
+    fs.rmSync(tmpGame, { recursive: true, force: true });
+    fs.rmSync(tmpRuns, { recursive: true, force: true });
+  }
+});

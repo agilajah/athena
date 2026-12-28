@@ -79,6 +79,19 @@ export const PROFILES = {
     cpuThrottle: 1,
     network: null,
   },
+  'android-bar': {
+    name: 'android-bar',
+    label: 'Android Address Bar 800×330 (2.625× DPR · Touch)',
+    width: 800,
+    height: 330,
+    deviceScaleFactor: 2.625,
+    mobile: true,
+    touch: true,
+    formFactor: 'phone',
+    orientation: 'landscape',
+    cpuThrottle: 1,
+    network: null,
+  },
   'android-mid': {
     name: 'android-mid',
     label: 'Android Mid 800×360 (2× CPU · 4G)',
@@ -137,9 +150,22 @@ export const PROFILES = {
 
 function parseSize(spec) {
   if (typeof spec !== 'string') return null;
-  const m = spec.trim().match(/^(\d{3,4})[x×](\d{3,4})$/i);
+  const m = spec.trim().match(/^(\d{3,4})[x×](\d{3,4})(?:@(\d+(?:\.\d+)?))?((?::[a-z0-9.]+)*)$/i);
   if (!m) return null;
-  return { width: Number(m[1]), height: Number(m[2]) };
+  const width = Number(m[1]);
+  const height = Number(m[2]);
+  const out = { width, height };
+  const mods = (m[4] || '').split(':').filter(Boolean).map((s) => s.toLowerCase());
+  if (m[3]) out.deviceScaleFactor = Number(m[3]);
+  const hasTouch = mods.includes('touch') || mods.includes('mobile');
+  if (hasTouch || (out.deviceScaleFactor && out.deviceScaleFactor >= 2 && Math.max(width, height) <= 960)) {
+    out.touch = true;
+    out.mobile = true;
+    out.formFactor = 'phone';
+  }
+  const cpuMod = mods.find((x) => /^cpu\d+$/.test(x));
+  if (cpuMod) out.cpuThrottle = Number(cpuMod.slice(3));
+  return out;
 }
 
 export function listProfiles() {
@@ -163,7 +189,9 @@ export function resolveProfile(name = 'desktop', overrides = {}) {
   if (sizeFromOverride) {
     merged.label = `${merged.label.split(' ')[0]} ${merged.width}×${merged.height}`;
   } else if (sizeFromName && !rest.label) {
-    merged.label = `Custom ${merged.width}×${merged.height}`;
+    const dprNote = merged.deviceScaleFactor !== 1 ? ` @${merged.deviceScaleFactor}×` : '';
+    const touchNote = merged.touch ? ' · Touch' : '';
+    merged.label = `Custom ${merged.width}×${merged.height}${dprNote}${touchNote}`;
   }
   return merged;
 }

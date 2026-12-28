@@ -121,6 +121,7 @@ export function buildAuditReport(runs = [], { title = 'ATHENA Game Audit Report'
       stepsTotal: s.steps ?? (r.steps?.length || 0),
       avgFps: round1(s.avgFps || 0),
       minFps: round1(s.minFps || 0),
+      insufficientFpsSamples: Boolean(s.insufficientFpsSamples),
       maxP95Ms: round2(s.maxP95Ms || 0),
       maxFreezeMs: maxFreeze,
       transferKB,
@@ -331,7 +332,9 @@ export function compareReports(baseline, candidate) {
     // Regressions
     if (prev.passed && !curr.passed) regressions.push(`${curr.profile}: run regressed from PASS to FAIL`);
     if (dErrors > 0) regressions.push(`${curr.profile}: +${dErrors} new runtime error(s)`);
-    if (prev.avgFps > 0 && curr.avgFps < prev.avgFps * 0.85) regressions.push(`${curr.profile}: Avg FPS dropped ${prev.avgFps} → ${curr.avgFps} (${dAvgFps})`);
+    if (!prev.insufficientFpsSamples && !curr.insufficientFpsSamples && prev.avgFps > 0 && curr.avgFps < prev.avgFps * 0.85) {
+      regressions.push(`${curr.profile}: Avg FPS dropped ${prev.avgFps} → ${curr.avgFps} (${dAvgFps})`);
+    }
     if (curr.maxP95Ms > 20 && prev.maxP95Ms > 0 && curr.maxP95Ms > prev.maxP95Ms * 1.25) regressions.push(`${curr.profile}: P95 worsened ${prev.maxP95Ms} ms → ${curr.maxP95Ms} ms (+${dP95Ms} ms)`);
     if (curr.transferKB > 200 && prev.transferKB > 0 && curr.transferKB > prev.transferKB * 1.2) regressions.push(`${curr.profile}: Transfer increased ${fmtKB(prev.transferKB)} → ${fmtKB(curr.transferKB)}`);
     if (curr.maxFreezeMs >= 250 && curr.maxFreezeMs > prev.maxFreezeMs * 1.25 + 50) regressions.push(`${curr.profile}: Max freeze worsened ${Math.round(prev.maxFreezeMs)} ms → ${Math.round(curr.maxFreezeMs)} ms`);

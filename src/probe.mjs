@@ -37,7 +37,8 @@ export const PROBE_SCRIPT = `(() => {
   function tick(now) {
     const dt = now - state.lastRaf;
     state.lastRaf = now;
-    if (dt > 0 && dt < 5000) {
+    // Ignore sub-3ms coalesced rAF glitches right after resetMetrics so FPS never spikes to 500-5000.
+    if (dt >= 3 && dt < 5000) {
       state.frameTimes.push(dt);
       if (state.frameTimes.length > 180) state.frameTimes.shift();
       state.totalFrames++;
@@ -58,12 +59,13 @@ export const PROBE_SCRIPT = `(() => {
       const fts = state.frameTimes.slice().sort((a, b) => a - b);
       const count = fts.length;
       let avgMs = 0, p95Ms = 0, maxMs = 0, fps = 0;
+      const insufficientSamples = count < 30;
       if (count > 0) {
         const sum = fts.reduce((a, b) => a + b, 0);
         avgMs = sum / count;
         p95Ms = fts[Math.min(count - 1, Math.floor(count * 0.95))];
         maxMs = fts[count - 1];
-        fps = avgMs > 0.05 ? 1000 / avgMs : 0;
+        fps = (count >= 5 && avgMs > 4) ? Math.min(240, 1000 / avgMs) : 0;
       }
 
       const canvas = document.querySelector('canvas');
@@ -93,6 +95,7 @@ export const PROBE_SCRIPT = `(() => {
         p95FrameMs: Number(p95Ms.toFixed(2)),
         maxFrameMs: Number(maxMs.toFixed(2)),
         samples: count,
+        insufficientSamples,
         totalFrames: state.totalFrames,
         droppedFrames: state.droppedFrames,
         heapMB,

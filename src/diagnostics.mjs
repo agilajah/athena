@@ -79,11 +79,12 @@ export function analyzeRun({ summary = {}, steps = [], profile = {}, network = n
         .slice(0, 2)
         .map(([k, v]) => `${k} ${fmtKB(v.bytes / 1024)}`)
         .join(', ');
+      const compNote = network.uncompressedLocal ? ' (uncompressed local server — gzip/br production transfer will be ~3× smaller)' : '';
       items.push({
         severity: network.totalTransferKB >= limitKB * 2 ? 'critical' : 'warn',
         category: 'network',
         title: `Heavy initial transfer (${fmtKB(network.totalTransferKB)})`,
-        detail: `${network.totalRequests} requests${topTypes ? ` — biggest: ${topTypes}` : ''}. Defer or compress for 3G phones.`,
+        detail: `${network.totalRequests} requests${topTypes ? ` — biggest: ${topTypes}` : ''}.${compNote} Defer or compress for 3G phones.`,
         metric: fmtKB(network.totalTransferKB),
       });
     }

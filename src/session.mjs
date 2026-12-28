@@ -208,6 +208,7 @@ export class GameSession {
         if (!entry) return;
         entry.status = p.response?.status || 0;
         entry.type = classifyAssetType(p.response?.url || entry.urlPath, p.type, p.response?.mimeType || '');
+        entry.contentEncoding = String(p.response?.headers?.['content-encoding'] || p.response?.headers?.['Content-Encoding'] || '').toLowerCase();
         const hdrLen = Number(p.response?.headers?.['content-length'] || p.response?.headers?.['Content-Length'] || 0);
         const enc = Number(p.response?.encodedDataLength || 0);
         if (enc > 0) entry.bytes = Math.max(entry.bytes, enc);
@@ -310,6 +311,15 @@ export class GameSession {
       await this.touchTap(Number(action.x), Number(action.y));
     } else if (type === 'drag') {
       await this.drag(action.fromX, action.fromY, action.toX, action.toY, Number(action.steps ?? 10), Number(action.ms ?? 350));
+    } else if (type === 'wait_for_selector') {
+      const ok = await this.waitFor(
+        `Boolean(document.querySelector(${JSON.stringify(action.selector)}))`,
+        Number(action.timeoutMs ?? 15000),
+        Number(action.pollMs ?? 150),
+      );
+      if (!ok && !action.optional) {
+        throw new Error(`Timed out waiting for selector: ${action.selector}`);
+      }
     } else if (type === 'reset_metrics') {
       await this.eval('window.__ATHENA_PROBE__ && window.__ATHENA_PROBE__.resetMetrics()');
     } else if (type === 'eval') {
@@ -464,6 +474,10 @@ export class GameSession {
 
     const largestAssets = [...items].sort((a, b) => b.bytes - a.bytes).slice(0, 8);
     const slowestAssets = [...items].sort((a, b) => b.durationMs - a.durationMs).slice(0, 8);
+    const isLocalUrl = /^https?:\/\/(127\.0\.0\.1|localhost|\[\:\:1\])/i.test(String(this.url || ''));
+    const scriptBytes = (byType.script?.bytes || 0) + (byType.style?.bytes || 0);
+    const compressedTextCount = [...this.netRequests.values()].filter((e) => (e.type === 'script' || e.type === 'style') && /(gzip|br|deflate|zstd)/.test(e.contentEncoding || '')).length;
+    const uncompressedLocal = Boolean(isLocalUrl && scriptBytes > 100 * 1024 && compressedTextCount === 0);
 
     return {
       totalRequests: items.length,
@@ -471,6 +485,7 @@ export class GameSession {
       totalTransferBytes,
       totalTransferKB: Number((totalTransferBytes / 1024).toFixed(1)),
       totalTransferMB: Number((totalTransferBytes / (1024 * 1024)).toFixed(2)),
+      uncompressedLocal,
       byType,
       largestAssets,
       slowestAssets,
