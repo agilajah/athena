@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { GameSession, evaluateAssertions } from './session.mjs';
+import { analyzeRun } from './diagnostics.mjs';
 
 function makeRunId(name) {
   const slug = String(name || 'playtest').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'playtest';
@@ -11,10 +12,11 @@ function makeRunId(name) {
   return `${ts}_${slug}`;
 }
 
-export async function runScenario(scenario, { dirOverride = null, urlOverride = null, runsDir = 'runs', headless = true } = {}) {
+export async function runScenario(scenario, { dirOverride = null, urlOverride = null, profileOverride = null, sizeOverride = null, runsDir = 'runs', headless = true } = {}) {
   const mode = scenario.mode || 'pro';
-  const profileName = scenario.profile || 'desktop';
-  const runId = makeRunId(scenario.name);
+  const profileName = profileOverride || scenario.profile || 'desktop';
+  const profileOverrides = sizeOverride ? { size: sizeOverride } : {};
+  const runId = makeRunId(`${scenario.name || 'playtest'}-${profileName}`);
   const runDir = path.resolve(runsDir, runId);
   fs.mkdirSync(runDir, { recursive: true });
 
@@ -36,6 +38,7 @@ export async function runScenario(scenario, { dirOverride = null, urlOverride = 
       dir: resolvedDir,
       query: scenario.query || '',
       profileName,
+      profileOverrides,
       headless,
       waitMs: scenario.waitMs ?? 1200,
       waitForSelector: scenario.waitForSelector || null,
@@ -106,14 +109,32 @@ export async function runScenario(scenario, { dirOverride = null, urlOverride = 
       prevObs = obs;
     }
 
-    // Final scenario-level assertions
-    const finalChecks = evaluateAssertions(scenario.finalAssert || [], prevObs || { errorCount: 0 }, null);
+    // Capture network report before closing session & evaluate final scenario-level assertions.
+    const network = await session.getNetworkReport();
+    const finalObs = prevObs ? { ...prevObs, network } : { errorCount: 0, network };
+    const finalChecks = evaluateAssertions(scenario.finalAssert || [], finalObs, null);
     if (finalChecks.some((c) => !c.passed)) allPassed = false;
 
     const fpsSamples = stepsLog.map((s) => s.telemetry.fps).filter((v) => v > 0);
     const avgFps = fpsSamples.length ? Number((fpsSamples.reduce((a, b) => a + b, 0) / fpsSamples.length).toFixed(1)) : 0;
     const minFps = fpsSamples.length ? Number(Math.min(...fpsSamples).toFixed(1)) : 0;
     const maxP95 = stepsLog.reduce((m, s) => Math.max(m, s.telemetry.p95FrameMs || 0), 0);
+    const maxFrameMs = stepsLog.reduce((m, s) => Math.max(m, s.telemetry.maxFrameMs || 0), 0);
+
+    const summary = {
+      steps: stepsLog.length,
+      passedSteps: stepsLog.filter((s) => s.passed).length,
+      failedSteps: stepsLog.filter((s) => !s.passed).length,
+      avgFps,
+      minFps,
+      maxP95Ms: Number(maxP95.toFixed(2)),
+      maxFrameMs: Number(maxFrameMs.toFixed(1)),
+      transferKB: network.totalTransferKB,
+      failedRequests: network.failedRequests,
+      totalErrors: prevObs?.errorCount ?? 0,
+    };
+    const diagnostics = analyzeRun({ summary, steps: stepsLog, profile: session.profile, network });
+    summary.diagnosticCount = diagnostics.length;
 
     const report = {
       id: runId,
@@ -125,15 +146,9 @@ export async function runScenario(scenario, { dirOverride = null, urlOverride = 
       durationMs: Date.now() - t0,
       passed: allPassed,
       fatalError: null,
-      summary: {
-        steps: stepsLog.length,
-        passedSteps: stepsLog.filter((s) => s.passed).length,
-        failedSteps: stepsLog.filter((s) => !s.passed).length,
-        avgFps,
-        minFps,
-        maxP95Ms: Number(maxP95.toFixed(2)),
-        totalErrors: prevObs?.errorCount ?? 0,
-      },
+      summary,
+      network,
+      diagnostics,
       finalChecks,
       steps: stepsLog,
     };

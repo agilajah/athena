@@ -380,6 +380,20 @@
     display: block; max-width: 100%; max-height: calc(100vh - 300px); width: auto; height: auto;
     min-width: 360px; object-fit: contain;
   }
+  .phone-bezel.portrait {
+    padding: 24px 12px 24px 12px; border-radius: 26px; max-width: min(320px, 88%);
+  }
+  .phone-bezel.portrait .phone-speaker {
+    left: 50%; top: 10px; transform: translateX(-50%); width: 38px; height: 3px;
+  }
+  .phone-bezel.portrait .phone-cam { left: calc(50% + 28px); top: 9px; }
+  .phone-bezel.portrait .phone-home {
+    left: 50%; right: auto; top: auto; bottom: 10px; transform: translateX(-50%); width: 46px; height: 3px;
+  }
+  .phone-bezel.portrait .phone-btn { top: 68px; right: -3px; width: 3px; height: 36px; border-radius: 0 2px 2px 0; }
+  .phone-bezel.portrait .phone-screen img { min-width: 0; max-height: calc(100vh - 310px); }
+  .phone-bezel.tablet { padding: 14px 18px; border-radius: 16px; max-width: min(680px, 94%); }
+  .phone-bezel.tablet .phone-screen img { min-width: 0; max-height: calc(100vh - 300px); }
   .device-label {
     display: inline-flex; align-items: center; gap: 7px;
     padding: 3px 10px; border-radius: 3px;
@@ -636,6 +650,49 @@
     display: flex; align-items: center; gap: 6px; padding: 7px 9px; border-radius: 4px;
     border: 1px solid var(--line); background: var(--canvas); color: var(--text-2); font-size: 10.5px;
   }
+  .diag-list { display: flex; flex-direction: column; gap: 5px; }
+  .diag-item {
+    display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 7px; align-items: start;
+    padding: 6px 8px; border-radius: 4px; border: 1px solid var(--line); background: var(--canvas);
+  }
+  .diag-item.critical { border-color: var(--fail-line); background: var(--fail-tint); }
+  .diag-item.warn { border-color: var(--amber-line); background: var(--amber-tint); }
+  .diag-tag {
+    font: 700 8.5px/1.2 var(--mono); text-align: center; padding: 2px 0; border-radius: 2px;
+    background: var(--hover); color: var(--text-2); letter-spacing: 0.04em;
+  }
+  .diag-item.critical .diag-tag { background: var(--fail); color: #fff; }
+  .diag-item.warn .diag-tag { background: var(--amber); color: #09090B; }
+  .diag-title { font-size: 10.5px; font-weight: 600; color: var(--text); line-height: 1.3; }
+  .diag-detail { font-size: 9.5px; color: var(--text-2); line-height: 1.35; margin-top: 2px; overflow-wrap: anywhere; }
+  .net-stats {
+    display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line);
+    border-radius: 4px; background: var(--canvas); margin-bottom: 7px;
+  }
+  .net-stats > div { padding: 5px 6px; min-width: 0; }
+  .net-stats > div + div { border-left: 1px solid var(--line); }
+  .net-stats span { display: block; font-size: 8px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-3); }
+  .net-stats b { font: 600 10.5px/1.25 var(--mono); color: var(--text); }
+  .net-bar {
+    display: flex; height: 6px; border-radius: 3px; overflow: hidden;
+    background: var(--line); margin-bottom: 5px; gap: 1px;
+  }
+  .net-bar i { display: block; height: 100%; }
+  .net-legend {
+    display: flex; flex-wrap: wrap; gap: 4px 10px; font: 9.5px/1.2 var(--mono);
+    color: var(--text-2); margin-bottom: 7px;
+  }
+  .net-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .net-legend i { display: inline-block; width: 6px; height: 6px; border-radius: 1px; }
+  .asset-list { display: flex; flex-direction: column; gap: 0; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--canvas); }
+  .asset-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 7px; align-items: center;
+    padding: 4px 7px; font: 9.5px/1.3 var(--mono); border-top: 1px solid var(--line);
+  }
+  .asset-row:first-child { border-top: 0; }
+  .asset-row .a-name { color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .asset-row .a-kb { color: var(--text-2); }
+  .asset-row .a-ms { color: var(--text-3); min-width: 34px; text-align: right; }
 
   /* Matrix tab */
   .matrix-wrap { padding: 10px 12px; display: flex; flex-direction: column; gap: 9px; }
@@ -900,11 +957,19 @@ const p95Class = (v) => (!isNum(v) ? '' : v <= 17.5 ? 'good' : v <= 33.5 ? 'warn
 
 function shortTag(r) {
   const p = r.profile || {};
+  if (p.name === 'potato-portrait') return 'POTATO P';
   if (p.name === 'potato') return `POTATO ${p.cpuThrottle > 1 ? p.cpuThrottle + '×' : ''}`.trim();
+  if (p.name === 'iphone-se') return 'iPHONE SE';
+  if (p.name === 'mobile-landscape') return 'MOBILE L';
+  if (p.name === 'android-mid') return 'ANDROID';
+  if (p.name === 'tablet') return 'TABLET';
   if (/wasm/i.test(r.name || '')) return 'WASM 4T';
   if (p.mobile) return 'MOBILE';
   return (p.name || 'DESKTOP').toUpperCase();
 }
+
+const fmtBytesKB = (kb) => (!isNum(kb) ? '--' : kb >= 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${kb >= 100 ? Math.round(kb) : kb.toFixed(1)} KB`);
+const NET_COLORS = { audio: '#E5A032', binary: '#A78BFA', script: '#60A5FA', image: '#34D399', style: '#F472B6', document: '#94A3B8', font: '#FBBF24', other: '#63636B' };
 
 function profileBadge(p = {}) {
   const res = isNum(p.width) && isNum(p.height) ? `${p.width}×${p.height}` : (p.name || 'desktop');
@@ -1133,12 +1198,13 @@ function buildMarkdownReport() {
   const lines = [
     '### ATHENA Playtest Report',
     '',
-    '| Playtest | Profile | Mode | Avg FPS | Min FPS | Max P95 | Steps | Errors | Result |',
-    '| :--- | :--- | :--- | ---: | ---: | ---: | :---: | ---: | :---: |',
+    '| Playtest | Profile | Mode | Avg FPS | Min FPS | Max P95 | Transfer | Steps | Errors | Result |',
+    '| :--- | :--- | :--- | ---: | ---: | ---: | ---: | :---: | ---: | :---: |',
   ];
   for (const r of runs) {
     const s = r.summary || {};
-    lines.push(`| ${r.name} | ${shortTag(r)} | ${String(r.mode || '').toUpperCase()} | ${num(s.avgFps)} | ${num(s.minFps)} | ${num(s.maxP95Ms, ' ms')} | ${s.passedSteps ?? 0}/${s.steps ?? 0} | ${num(s.totalErrors)} | ${r.passed ? 'PASS' : 'FAIL'} |`);
+    const tr = r.network ? fmtBytesKB(r.network.totalTransferKB) : num(s.transferKB, ' KB');
+    lines.push(`| ${r.name} | ${shortTag(r)} | ${String(r.mode || '').toUpperCase()} | ${num(s.avgFps)} | ${num(s.minFps)} | ${num(s.maxP95Ms, ' ms')} | ${tr} | ${s.passedSteps ?? 0}/${s.steps ?? 0} | ${num(s.totalErrors)} | ${r.passed ? 'PASS' : 'FAIL'} |`);
   }
   return lines.join('\n');
 }
@@ -1424,17 +1490,17 @@ function renderViewport() {
   const url = shotUrl(r, s);
   if (isMobile) {
     const hwParts = [];
-    hwParts.push(p.name === 'potato' ? 'POTATO DEVICE' : (p.label || 'MOBILE').toUpperCase());
-    if (resLabel) hwParts.push(resLabel);
-    if (p.cpuThrottle > 1) hwParts.push(`${p.cpuThrottle}× CPU`);
+    hwParts.push(p.name?.startsWith('potato') ? 'POTATO DEVICE' : (p.label || 'MOBILE').toUpperCase());
+    if (resLabel && !hwParts[0].includes(resLabel)) hwParts.push(resLabel);
+    if (p.cpuThrottle > 1 && !hwParts[0].includes(`${p.cpuThrottle}×`)) hwParts.push(`${p.cpuThrottle}× CPU`);
     if (p.network?.latency) hwParts.push(`3G ${p.network.latency}ms`);
+    const isPortrait = isNum(p.height) && isNum(p.width) && p.height > p.width;
+    const isTablet = p.formFactor === 'tablet';
+    const bezelCls = isTablet ? 'phone-bezel tablet' : isPortrait ? 'phone-bezel portrait' : 'phone-bezel';
     vp.innerHTML = `
       <div class="device-wrap">
-        <div class="phone-bezel">
-          <div class="phone-btn"></div>
-          <div class="phone-cam"></div>
-          <div class="phone-speaker"></div>
-          <div class="phone-home"></div>
+        <div class="${bezelCls}">
+          ${isTablet ? '' : '<div class="phone-btn"></div><div class="phone-cam"></div><div class="phone-speaker"></div><div class="phone-home"></div>'}
           <div class="phone-screen">
             <img src="${escapeHtml(url)}" alt="Step ${stepIdx + 1}: ${escapeHtml(s.name)}" draggable="false" />
           </div>
@@ -1681,7 +1747,46 @@ function renderProfilerTab(el) {
       </tr>`;
   }).join('');
 
+  const diags = r.diagnostics || [];
+  const diagHtml = diags.length
+    ? `<div class="diag-list">${diags.map((d) => {
+        const tag = d.severity === 'critical' ? 'CRIT' : d.severity === 'warn' ? 'WARN' : 'INFO';
+        return `<div class="diag-item ${escapeHtml(d.severity)}"><span class="diag-tag">${tag}</span><div><div class="diag-title">${escapeHtml(d.title)}</div><div class="diag-detail">${escapeHtml(d.detail)}</div></div></div>`;
+      }).join('')}</div>`
+    : '<div class="prof-ok"><i class="dot pass"></i>No bottlenecks detected</div>';
+
+  const net = r.network || null;
+  let netHtml = '';
+  if (net) {
+    const totalB = Math.max(1, net.totalTransferBytes || 1);
+    const cats = Object.entries(net.byType || {}).filter(([, v]) => v.bytes > 0).sort((a, b) => b[1].bytes - a[1].bytes);
+    const barSegs = cats.map(([k, v]) => `<i style="width:${((v.bytes / totalB) * 100).toFixed(1)}%;background:${NET_COLORS[k] || NET_COLORS.other}" title="${escapeHtml(k)}: ${fmtBytesKB(v.kb)}"></i>`).join('');
+    const legend = cats.slice(0, 5).map(([k, v]) => `<span><i style="background:${NET_COLORS[k] || NET_COLORS.other}"></i>${escapeHtml(k)} ${fmtBytesKB(v.kb)}</span>`).join('');
+    const topAssets = (net.largestAssets || []).slice(0, 5).map((a) => {
+      const name = (a.urlPath || '').split('/').pop() || a.urlPath;
+      return `<div class="asset-row" title="${escapeHtml(a.urlPath)}"><span class="a-name">${escapeHtml(name)}</span><span class="a-kb">${fmtBytesKB(a.kb)}</span><span class="a-ms">${a.durationMs ? `${a.durationMs}ms` : '--'}</span></div>`;
+    }).join('');
+    const loadStr = net.timing?.loadEventMs != null ? `${(net.timing.loadEventMs / 1000).toFixed(2)}s` : (net.timing?.domContentLoadedMs != null ? `${(net.timing.domContentLoadedMs / 1000).toFixed(2)}s` : '--');
+    netHtml = `
+      <div class="prof-sec block">
+        <div class="label">Network &amp; Assets</div>
+        <div class="net-stats">
+          <div><span>Req</span><b>${net.totalRequests}</b></div>
+          <div><span>Transfer</span><b>${fmtBytesKB(net.totalTransferKB)}</b></div>
+          <div><span>Failed</span><b style="color:${net.failedRequests > 0 ? 'var(--fail)' : 'var(--pass)'}">${net.failedRequests}</b></div>
+          <div><span>Load</span><b>${loadStr}</b></div>
+        </div>
+        ${barSegs ? `<div class="net-bar">${barSegs}</div><div class="net-legend">${legend}</div>` : ''}
+        ${topAssets ? `<div class="asset-list">${topAssets}</div>` : ''}
+      </div>`;
+  }
+
   el.innerHTML = `
+    <div class="prof-sec block">
+      <div class="label">Bottleneck Insights</div>
+      ${diagHtml}
+    </div>
+    ${netHtml}
     <table class="prof-table">
       <thead><tr><th>#</th><th>FPS</th><th>P95</th><th>Max</th><th>Drp</th><th>MB</th><th>KB</th></tr></thead>
       <tbody>${rows}</tbody>
@@ -1690,9 +1795,9 @@ function renderProfilerTab(el) {
       <div class="label">Run Environment</div>
       <dl class="kv">
         <dt>Profile</dt><dd>${escapeHtml(p.label || p.name || '--')}</dd>
-        <dt>Viewport</dt><dd>${num(p.width)}×${num(p.height)}${p.touch ? ' · touch' : ''}</dd>
+        <dt>Viewport</dt><dd>${num(p.width)}×${num(p.height)}${p.orientation ? ` · ${p.orientation}` : ''}${p.touch ? ' · touch' : ''}</dd>
         <dt>CPU</dt><dd>${p.cpuThrottle > 1 ? `${p.cpuThrottle}× throttle` : '1× native'}</dd>
-        <dt>Network</dt><dd>${p.network?.latency ? `3G · ${p.network.latency}ms RTT` : 'Unthrottled'}</dd>
+        <dt>Network</dt><dd>${p.network?.latency ? `${p.network.latency}ms RTT` : 'Unthrottled'}</dd>
         <dt>Duration</dt><dd>${secs(r.durationMs)}</dd>
         <dt>Target</dt><dd>${escapeHtml(r.targetUrl || '--')}</dd>
       </dl>
@@ -1725,8 +1830,8 @@ function renderMatrixTab(el) {
             </div>
             <div class="mx-stats">
               <div><span>Avg</span><b style="color:${fpsColor(s.avgFps)}">${num(s.avgFps)}</b></div>
-              <div><span>Min</span><b>${num(s.minFps)}</b></div>
               <div><span>P95</span><b>${num(s.maxP95Ms)}ms</b></div>
+              <div><span>Net</span><b>${r.network ? fmtBytesKB(r.network.totalTransferKB) : '--'}</b></div>
               <div><span>Steps</span><b>${s.passedSteps ?? 0}/${s.steps ?? 0}</b></div>
             </div>
             <div class="mx-bar"><i style="width:${pct.toFixed(1)}%;background:${fpsColor(s.avgFps)}"></i></div>

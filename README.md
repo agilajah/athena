@@ -1,4 +1,4 @@
-# <img src="docs/logo.svg" width="28" height="28" alt="ATHENA" align="absmiddle" /> ATHENA (`v0.1.0`)
+# <img src="docs/logo.svg" width="28" height="28" alt="ATHENA" align="absmiddle" /> ATHENA (`v0.2.0`)
 
 **Autonomous multimodal game playtester, potato-phone profiler, replay console & MCP server** — inspired by [Google ARTEMIS](https://github.com/google/artemis), built for games.
 
@@ -7,12 +7,26 @@
 - **Works with any web / WebGL2 / WebAssembly game** (Three.js, custom WebGL2, Godot Web, Defold, Phaser, Wasm SIMD128) — no engine lock-in!
 - **Real player input & multimodal vision:** holds movement keys (`hold_key`), taps combos (`tap_key`), clicks buttons (`click_selector`), drags cameras (`drag`), taps touch controls (`touch_tap`), and returns **native MCP `image` screenshots + FPS + console errors + optional `window.__ATHENA_STATE__()`**.
 - **Two execution modes (`flash` & `pro`):** fast observe-and-act checks or structured multi-step verified playtests with before/after SHA-256 visual frame-diff assertions.
-- **Hardware profiles:** `desktop` (`1280×720`), `mobile` (`390×844` touch), and **`potato`** (`480×270`, touch, **`4×` CPU throttle**, `1.5 Mbps` / `180 ms` 3G network emulation).
-- **Zero-dependency Studio QA Replay Workbench** (`athena console`) with `Frame` (`2×` zoom + automatic potato-phone hardware bezel), `Split` (draggable before/after wipe), and `Diff` (client-side pixel-delta heatmap with live `Δ%`), mechanical input keycap chips, full-width FPS + P95 frame-budget timeline, `Trace / Profiler / Matrix` tabs, Dark/Light themes, and one-click Markdown PR report copy.
+- **9 real-world screen & hardware profiles** (`desktop`, `desktop-fhd`, `tablet`, `mobile`, `mobile-landscape`, `iphone-se`, `android-mid`, `potato`, `potato-portrait`) plus custom `--size WxH` overrides — with CPU throttling (`2×`–`4×`), touch emulation, and `4G` / `3G` network shaping.
+- **CDP network & automatic bottleneck profiler:** captures total transfer size, per-category asset breakdown (`audio`, `binary`, `script`, `image`, `style`, `font`), slowest/largest assets, failed requests, navigation timings, and automatic optimization insights (freeze spikes, heavy transfer, oversized files, P95 budget overruns).
+- **Zero-dependency Studio QA Replay Workbench** (`athena console`) with `Frame` (`2×` zoom + landscape/portrait phone & tablet hardware bezels), `Split` (draggable before/after wipe), and `Diff` (client-side pixel-delta heatmap with live `Δ%`), mechanical input keycap chips, full-width FPS + P95 frame-budget timeline, `Trace / Profiler / Matrix` tabs, Dark/Light themes, and one-click Markdown PR report copy.
 
 ![ATHENA Web Replay Console — live Golden Duel playtest with 754 damage combo, FPS timeline & PASS assertions](docs/console_replay.png)
 
 _Showcase frame: local WebGL2 test demo ("Golden Duel") inspired by [@cabinw](https://x.com/cabinw)'s [Scarab King boss duel](https://x.com/cabinw/status/2136899851896139812) — original concept & art direction credit belongs to [@cabinw](https://x.com/cabinw)._
+
+## Showcase Gallery
+
+Real multi-screen audit captures from **Kampoeng Foetsal** ([mabarr.id](https://mabarr.pages.dev/futsal), Three.js WebGL2) running through ATHENA `v0.2.0`:
+
+| Desktop Pro (`1280×720`) — Rain Match & Trace | Potato Phone (`480×270`, `4× CPU · 3G`) & Multi-Screen Matrix |
+| :---: | :---: |
+| ![Kampoeng Foetsal Desktop Pro audit in ATHENA](docs/gallery_futsal_desktop.png) | ![Kampoeng Foetsal Potato Phone bezel and multi-screen Matrix in ATHENA](docs/gallery_futsal_potato.png) |
+
+**Diff Heatmap + Network & Bottleneck Profiler (`Profiler` tab):**
+ATHENA caught a `767 ms` main-thread hitch during team selection, `5.16 MB` total transfer (`audio 2.22 MB`, `binary 1.65 MB`, `script 895 KB`), and cramped `480×270` mobile HUD controls before a single line of game code was changed.
+
+![Kampoeng Foetsal Diff Heatmap and Network/Bottleneck Profiler in ATHENA](docs/gallery_futsal_profiler.png)
 
 ## Quick Start
 
@@ -20,11 +34,13 @@ Requires **Node.js `>= 22`** (or Bun `>= 1.4`) and **Chrome / Chromium**.
 
 ```sh
 node bin/athena.mjs check                                       # verify Node & Chrome
-npm test                                                        # 5/5 tests incl. live headless Chrome canvas game
+node bin/athena.mjs profiles                                    # list all 9 built-in screen/hardware profiles
+npm test                                                        # unit + live headless Chrome E2E tests
 node bin/athena.mjs run examples/golden-duel.json --dir ../golden-duel
 node bin/athena.mjs run examples/golden-duel-potato.json --dir ../golden-duel
 node bin/athena.mjs run examples/brooom-wasm.json --dir ../brooom/web/dist
-node bin/athena.mjs console runs                                # open Replay Console at http://127.0.0.1:4321
+node bin/athena.mjs run my-game.json --dir ./dist --profile iphone-se --size 667x375
+node bin/athena.mjs console runs                                # open Replay Workbench at http://127.0.0.1:4321
 ```
 
 ## Real Dogfood Results (Apple M1 Pro, headless Chrome)
@@ -54,10 +70,10 @@ Add ATHENA to your MCP config so AI coding agents can launch, play, inspect, and
 
 ### Exposed MCP Tools (`8`)
 
-- `game_launch` — Boot a local folder (`dir`) or URL with a profile (`desktop` / `mobile` / `potato`) and return the first screenshot + telemetry.
+- `game_launch` — Boot a local folder (`dir`) or URL with any built-in screen profile (`desktop`, `desktop-fhd`, `tablet`, `mobile`, `mobile-landscape`, `iphone-se`, `android-mid`, `potato`, `potato-portrait`) or custom `size` (`WxH`) and return the first screenshot + telemetry.
 - `game_observe` — Capture a fresh screenshot (`image` block) + FPS, p95 frame time, dropped frames, JS heap, HUD text, errors & `__ATHENA_STATE__()`.
 - `game_act` — Send real player inputs (`hold_key`, `tap_key`, `click`, `click_selector`, `touch_tap`, `drag`, `wait`, `reset_metrics`, `eval`) and return the resulting frame + `frameChanged` check.
-- `game_assert` — Evaluate `no_errors`, `canvas_present`, `non_blank`, `canvas_changed`, `fps_min`, `p95_max`, `hud_contains`, `hud_not_contains`, `state_eq`, `state_lt`, `state_gt`.
+- `game_assert` — Evaluate `no_errors`, `canvas_present`, `non_blank`, `canvas_changed`, `fps_min`, `p95_max`, `hud_contains`, `hud_not_contains`, `state_eq`, `state_lt`, `state_gt`, `max_transfer_kb`, `no_failed_requests`.
 - `game_playtest` — Execute a full `flash` or `pro` scenario JSON and save step screenshots + `run.json` to `runs/`.
 - `game_profile` — List hardware profiles or sample 2s of live frame timings.
 - `game_replay_info` — List recorded playtest runs and summaries.
@@ -70,6 +86,7 @@ ATHENA runs single sessions locally with zero setup. Want to run **dozens of par
 ## Credits & Attribution
 
 - **Showcase demo (`Golden Duel`):** The `examples/golden-duel*.json` scenarios and `docs/console_replay.png` showcase frame use a local WebGL2 test build inspired by [`@cabinw`](https://x.com/cabinw)'s [Scarab King / golden wheat duel](https://x.com/cabinw/status/2136899851896139812). All credit for the original boss-fight concept and visual direction goes to `@cabinw`.
+- **Multi-screen audit gallery (`Kampoeng Foetsal`):** The `docs/gallery_futsal_*.png` audit captures feature **Kampoeng Foetsal** on [mabarr.id](https://mabarr.pages.dev/futsal).
 - **Wasm showcase (`BROOOM v0.5`):** [agilajah/brooom](https://github.com/agilajah/brooom), inspired by [Google Vrooom](https://github.com/google/vrooom).
 - **Architecture inspiration:** [Google ARTEMIS](https://github.com/google/artemis).
 

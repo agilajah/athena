@@ -42,8 +42,12 @@ const MIME_TYPES = {
   '.gltf': 'model/gltf+json',
   '.bin': 'application/octet-stream',
   '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.mp4': 'video/mp4',
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
 };
 
 export function startStaticServer(rootDir, port = 0) {

@@ -7,6 +7,7 @@ import readline from 'node:readline';
 import { GameSession, evaluateAssertions } from './session.mjs';
 import { runScenario } from './runner.mjs';
 import { PROFILES } from './profiles.mjs';
+import { analyzeRun } from './diagnostics.mjs';
 
 const PROTOCOL_VERSION = '2024-11-05';
 
@@ -20,7 +21,8 @@ const TOOLS = [
         url: { type: 'string', description: 'Live HTTP URL of the game.' },
         dir: { type: 'string', description: 'Local folder to serve statically over HTTP (alternative to url).' },
         query: { type: 'string', description: 'Optional query string, e.g. "?preset=potato".' },
-        profile: { type: 'string', enum: ['desktop', 'mobile', 'potato'], default: 'desktop' },
+        profile: { type: 'string', enum: Object.keys(PROFILES), default: 'desktop' },
+        size: { type: 'string', description: 'Optional viewport override in WxH format (e.g. "640x360").' },
         waitMs: { type: 'number', default: 1200 },
         waitForRendered: { type: 'boolean', default: false },
       },
@@ -93,6 +95,8 @@ const TOOLS = [
         scenario: { type: 'object', description: 'Inline scenario object (alternative to scenarioPath).' },
         dir: { type: 'string', description: 'Optional directory override.' },
         url: { type: 'string', description: 'Optional URL override.' },
+        profile: { type: 'string', enum: Object.keys(PROFILES), description: 'Optional profile override.' },
+        size: { type: 'string', description: 'Optional viewport override (e.g. "640x360").' },
         runsDir: { type: 'string', default: 'runs' },
       },
     },
@@ -150,6 +154,7 @@ export function createMcpHandler() {
         dir: args.dir || null,
         query: args.query || '',
         profileName: args.profile || 'desktop',
+        profileOverrides: args.size ? { size: args.size } : {},
         waitMs: args.waitMs ?? 1200,
         waitForRendered: Boolean(args.waitForRendered),
       });
@@ -212,6 +217,8 @@ export function createMcpHandler() {
       const { report, runDir } = await runScenario(scenario, {
         dirOverride: args.dir || null,
         urlOverride: args.url || null,
+        profileOverride: args.profile || null,
+        sizeOverride: args.size || null,
         runsDir: args.runsDir || 'runs',
       });
       return {
@@ -227,6 +234,13 @@ export function createMcpHandler() {
       await session.act({ type: 'reset_metrics' });
       await session.act({ type: 'wait', ms: Number(args.sampleMs ?? 2000) });
       const { obs } = await session.observe({ captureScreenshot: false });
+      const network = await session.getNetworkReport();
+      const diagnostics = analyzeRun({
+        summary: { minFps: obs.fps, maxP95Ms: obs.p95FrameMs, totalErrors: obs.errorCount },
+        steps: [{ index: 0, name: 'live-sample', telemetry: obs }],
+        profile: session.profile,
+        network,
+      });
       return {
         content: [{
           type: 'text',
@@ -239,6 +253,8 @@ export function createMcpHandler() {
             droppedFrames: obs.droppedFrames,
             heapMB: obs.heapMB,
             errorCount: obs.errorCount,
+            network,
+            diagnostics,
           }, null, 2),
         }],
       };
@@ -288,7 +304,7 @@ export function createMcpHandler() {
         result: {
           protocolVersion: PROTOCOL_VERSION,
           capabilities: { tools: {} },
-          serverInfo: { name: 'athena-game-qa', version: '0.1.0' },
+          serverInfo: { name: 'athena-game-qa', version: '0.2.0' },
         },
       };
     }

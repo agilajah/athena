@@ -1,6 +1,6 @@
 {
   "name": "athena-game-qa",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Autonomous multimodal game playtester, potato-phone profiler, replay console & MCP server — zero npm dependencies.",
   "type": "module",
   "license": "Apache-2.0",

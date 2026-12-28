@@ -3,19 +3,56 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { resolveProfile } from '../src/profiles.mjs';
+import { resolveProfile, listProfiles } from '../src/profiles.mjs';
 import { mapKeySpec, evaluateAssertions } from '../src/session.mjs';
 import { createMcpHandler } from '../src/mcp.mjs';
+import { analyzeRun } from '../src/diagnostics.mjs';
 import { runScenario } from '../src/runner.mjs';
 
-test('profiles return desktop, mobile, and potato defaults', () => {
+test('profiles include screen presets and support WxH custom overrides', () => {
+  const all = listProfiles();
+  assert.ok(all.length >= 9);
   const p = resolveProfile('potato');
   assert.equal(p.cpuThrottle, 4);
   assert.equal(p.touch, true);
   assert.equal(p.width, 480);
+  assert.equal(p.orientation, 'landscape');
+  const pp = resolveProfile('potato-portrait');
+  assert.equal(pp.orientation, 'portrait');
+  assert.equal(pp.cpuThrottle, 4);
+  const custom = resolveProfile('640x360');
+  assert.equal(custom.width, 640);
+  assert.equal(custom.height, 360);
+  const overridden = resolveProfile('iphone-se', { size: '700x320' });
+  assert.equal(overridden.width, 700);
+  assert.equal(overridden.height, 320);
   const d = resolveProfile('unknown-name');
   assert.equal(d.name, 'desktop');
   assert.equal(d.width, 1280);
+});
+
+test('analyzeRun flags freeze spikes, heavy network transfer, failed requests, and oversized assets', () => {
+  const diags = analyzeRun({
+    summary: { minFps: 24, maxP95Ms: 42, totalErrors: 1 },
+    steps: [{ index: 0, name: 'Open shop', telemetry: { maxFrameMs: 920, heapMB: 95 } }],
+    profile: resolveProfile('potato'),
+    network: {
+      totalRequests: 12,
+      failedRequests: 1,
+      totalTransferKB: 2400,
+      byType: { audio: { bytes: 1500 * 1024 }, script: { bytes: 500 * 1024 } },
+      largestAssets: [{ urlPath: '/audio/voice.ogg', type: 'audio', bytes: 700 * 1024 }],
+      slowestAssets: [{ urlPath: '/models/hero.bin', durationMs: 2100 }],
+      failures: [{ urlPath: '/missing.png', status: 404 }],
+    },
+  });
+  const cats = new Set(diags.map((d) => d.category));
+  assert.ok(cats.has('error'));
+  assert.ok(cats.has('freeze'));
+  assert.ok(cats.has('network'));
+  assert.ok(cats.has('asset'));
+  assert.ok(cats.has('memory'));
+  assert.equal(diags[0].severity, 'critical');
 });
 
 test('mapKeySpec maps game keys accurately', () => {
@@ -119,6 +156,9 @@ test('live headless Chrome plays an in-memory HTML5 canvas game end-to-end', asy
     }, { dirOverride: tmpGame, runsDir: tmpRuns });
 
     assert.equal(report.passed, true, JSON.stringify(report.steps, null, 2));
+    assert.ok(report.network && report.network.totalRequests > 0);
+    assert.ok(report.network.totalTransferBytes > 0);
+    assert.ok(Array.isArray(report.diagnostics));
     assert.ok(fs.existsSync(path.join(runDir, 'run.json')));
     assert.ok(fs.existsSync(path.join(runDir, 'step_00.png')));
     assert.ok(fs.existsSync(path.join(runDir, 'step_01.png')));

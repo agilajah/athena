@@ -102,6 +102,15 @@ export function evaluateAssertions(assertions, obs, prevObs = null) {
       const actual = getByPath(obs.gameState, a.path);
       passed = typeof actual === 'number' && actual > Number(a.value);
       detail = `state.${a.path}=${actual} (expected > ${a.value})`;
+    } else if (type === 'max_transfer_kb') {
+      const max = Number(a.value ?? a.max ?? 2000);
+      const actual = obs.network?.totalTransferKB ?? 0;
+      passed = actual <= max;
+      detail = `transfer=${actual} KB (max ${max} KB)`;
+    } else if (type === 'no_failed_requests') {
+      const failed = obs.network?.failedRequests ?? 0;
+      passed = failed === 0;
+      detail = passed ? '0 failed network requests' : `${failed} failed network request(s)`;
     } else {
       passed = false;
       detail = `unknown assertion type: ${type}`;
@@ -117,6 +126,30 @@ function getByPath(obj, dotPath) {
   return String(dotPath).split('.').reduce((acc, k) => (acc == null ? undefined : acc[k]), obj);
 }
 
+function toUrlPath(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol === 'data:' || u.protocol === 'blob:') return `${u.protocol}(inline)`;
+    return u.pathname + (u.search && u.search.length < 40 ? u.search : '');
+  } catch {
+    return String(rawUrl || '').slice(0, 120);
+  }
+}
+
+function classifyAssetType(url, resourceType = '', mimeType = '') {
+  const pathOnly = String(url || '').split('?')[0].toLowerCase();
+  const rt = String(resourceType || '').toLowerCase();
+  const mt = String(mimeType || '').toLowerCase();
+  if (/\.(bin|glb|gltf|wasm)$/.test(pathOnly) || mt.includes('wasm') || mt.includes('gltf')) return 'binary';
+  if (/\.(mp3|ogg|m4a|wav|aac|flac)$/.test(pathOnly) || rt === 'media' || mt.startsWith('audio/')) return 'audio';
+  if (/\.(png|jpg|jpeg|webp|gif|svg|avif|ico)$/.test(pathOnly) || rt === 'image' || mt.startsWith('image/')) return 'image';
+  if (/\.(js|mjs)$/.test(pathOnly) || rt === 'script' || mt.includes('javascript')) return 'script';
+  if (/\.css$/.test(pathOnly) || rt === 'stylesheet' || mt.includes('css')) return 'style';
+  if (/\.(woff2?|ttf|otf)$/.test(pathOnly) || rt === 'font' || mt.startsWith('font/')) return 'font';
+  if (/\.html?$/.test(pathOnly) || rt === 'document' || mt.includes('text/html')) return 'document';
+  return 'other';
+}
+
 export class GameSession {
   constructor({ browser, cdp, server, profile, url }) {
     this.browser = browser;
@@ -126,10 +159,11 @@ export class GameSession {
     this.url = url;
     this.lastObs = null;
     this.hostErrors = [];
+    this.netRequests = new Map();
   }
 
-  static async launch({ url = null, dir = null, query = '', profileName = 'desktop', headless = true, waitMs = 1200, waitForSelector = null, waitForRendered = false } = {}) {
-    const profile = resolveProfile(profileName);
+  static async launch({ url = null, dir = null, query = '', profileName = 'desktop', profileOverrides = {}, headless = true, waitMs = 1200, waitForSelector = null, waitForRendered = false } = {}) {
+    const profile = resolveProfile(profileName, profileOverrides);
     let server = null;
     let targetUrl = url;
     if (!targetUrl && dir) {
@@ -151,6 +185,52 @@ export class GameSession {
       cdp.on('Runtime.exceptionThrown', (p) => {
         const msg = p.exceptionDetails?.exception?.description || p.exceptionDetails?.text || 'Uncaught exception';
         session.hostErrors.push(String(msg).slice(0, 400));
+      });
+
+      // Capture real CDP network timings, bytes, MIME types, and failures.
+      cdp.on('Network.requestWillBeSent', (p) => {
+        if (!p.requestId) return;
+        const rawUrl = p.request?.url || '';
+        if (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:')) return;
+        session.netRequests.set(p.requestId, {
+          urlPath: toUrlPath(rawUrl),
+          type: classifyAssetType(rawUrl, p.type, ''),
+          status: 0,
+          bytes: 0,
+          startTs: p.timestamp ?? 0,
+          endTs: 0,
+          failed: false,
+          errorText: '',
+        });
+      });
+      cdp.on('Network.responseReceived', (p) => {
+        const entry = session.netRequests.get(p.requestId);
+        if (!entry) return;
+        entry.status = p.response?.status || 0;
+        entry.type = classifyAssetType(p.response?.url || entry.urlPath, p.type, p.response?.mimeType || '');
+        const hdrLen = Number(p.response?.headers?.['content-length'] || p.response?.headers?.['Content-Length'] || 0);
+        const enc = Number(p.response?.encodedDataLength || 0);
+        if (enc > 0) entry.bytes = Math.max(entry.bytes, enc);
+        else if (hdrLen > 0) entry.bytes = Math.max(entry.bytes, hdrLen);
+        if (entry.status >= 400) entry.failed = true;
+      });
+      cdp.on('Network.loadingFinished', (p) => {
+        const entry = session.netRequests.get(p.requestId);
+        if (!entry) return;
+        const enc = Number(p.encodedDataLength || 0);
+        if (enc > 0) entry.bytes = enc;
+        entry.endTs = p.timestamp ?? entry.startTs;
+      });
+      cdp.on('Network.loadingFailed', (p) => {
+        const entry = session.netRequests.get(p.requestId);
+        if (!entry) return;
+        if (p.canceled) {
+          session.netRequests.delete(p.requestId);
+          return;
+        }
+        entry.failed = true;
+        entry.errorText = p.errorText || 'failed';
+        entry.endTs = p.timestamp ?? entry.startTs;
       });
 
       await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -339,6 +419,64 @@ export class GameSession {
     };
     this.lastObs = obs;
     return { obs, pngBase64, pngBuffer };
+  }
+
+  async getNetworkReport() {
+    const byType = {};
+    const items = [];
+    const failures = [];
+    let totalTransferBytes = 0;
+
+    for (const entry of this.netRequests.values()) {
+      const durationMs = entry.endTs > entry.startTs ? Math.round((entry.endTs - entry.startTs) * 1000) : 0;
+      const item = {
+        urlPath: entry.urlPath,
+        type: entry.type,
+        status: entry.status,
+        bytes: entry.bytes,
+        kb: Number((entry.bytes / 1024).toFixed(1)),
+        durationMs,
+        failed: entry.failed,
+        errorText: entry.errorText || null,
+      };
+      items.push(item);
+      totalTransferBytes += item.bytes;
+      if (!byType[item.type]) byType[item.type] = { count: 0, bytes: 0, kb: 0 };
+      byType[item.type].count += 1;
+      byType[item.type].bytes += item.bytes;
+      byType[item.type].kb = Number((byType[item.type].bytes / 1024).toFixed(1));
+      if (item.failed) failures.push({ urlPath: item.urlPath, status: item.status, errorText: item.errorText });
+    }
+
+    let timing = { ttfbMs: null, domContentLoadedMs: null, loadEventMs: null };
+    try {
+      const nav = await this.eval(`(() => {
+        const n = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+        if (!n) return null;
+        return {
+          ttfbMs: Math.round(Math.max(0, n.responseStart - n.requestStart)),
+          domContentLoadedMs: Math.round(Math.max(0, n.domContentLoadedEventEnd - n.startTime)),
+          loadEventMs: n.loadEventEnd > 0 ? Math.round(Math.max(0, n.loadEventEnd - n.startTime)) : null,
+        };
+      })()`);
+      if (nav) timing = nav;
+    } catch {}
+
+    const largestAssets = [...items].sort((a, b) => b.bytes - a.bytes).slice(0, 8);
+    const slowestAssets = [...items].sort((a, b) => b.durationMs - a.durationMs).slice(0, 8);
+
+    return {
+      totalRequests: items.length,
+      failedRequests: failures.length,
+      totalTransferBytes,
+      totalTransferKB: Number((totalTransferBytes / 1024).toFixed(1)),
+      totalTransferMB: Number((totalTransferBytes / (1024 * 1024)).toFixed(2)),
+      byType,
+      largestAssets,
+      slowestAssets,
+      failures,
+      timing,
+    };
   }
 
   async close() {
